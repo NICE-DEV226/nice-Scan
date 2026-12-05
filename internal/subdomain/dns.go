@@ -49,6 +49,16 @@ func NewPublicDNSResolver() *DNSResolver {
 	return &DNSResolver{R: r}
 }
 
+// LookupCNAME implements the optional CNAMEResolver extension used by
+// takeover detection.
+func (d *DNSResolver) LookupCNAME(ctx context.Context, host string) (string, error) {
+	r := d.R
+	if r == nil {
+		r = net.DefaultResolver
+	}
+	return r.LookupCNAME(ctx, host)
+}
+
 // Resolve implements Resolver.
 func (d *DNSResolver) Resolve(ctx context.Context, host string) ([]string, error) {
 	r := d.R

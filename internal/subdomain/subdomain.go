@@ -119,7 +119,11 @@ type Result struct {
 	// outage). A run with warnings still produces results — but the operator
 	// must see that corroboration ran on less than the full evidence set,
 	// or "0 confirmed" reads as a clean answer when it is not.
-	Warnings     []string `json:"warnings,omitempty"`
+	Warnings []string `json:"warnings,omitempty"`
+	// Takeovers lists dangling-CNAME candidates: subdomains aliasing to a
+	// claimable service whose target no longer resolves. DNS-only evidence —
+	// the service-side claim check itself stays out of scope.
+	Takeovers    []Takeover `json:"takeovers,omitempty"`
 	wildcardAddr []string
 }
 
@@ -282,6 +286,20 @@ func Discover(ctx context.Context, domain string, opts Options) (*Result, error)
 			// noise — dropped, so Unconfirmed stays "single-family names".
 		}
 	}
+	// 5. Dangling-CNAME takeover check on unresolved names that carry real
+	//    evidence (CT or passive): a dead alias to a claimable service is
+	//    exactly a candidate that failed step 4 — confirmed records can
+	//    never dangle.
+	var dangling []string
+	for _, rec := range records {
+		if len(rec.Addrs) == 0 && (ctSet[rec.Host] || passiveSet[rec.Host]) {
+			dangling = append(dangling, rec.Host)
+		}
+	}
+	if cn, ok := opts.Resolver.(CNAMEResolver); ok {
+		res.Takeovers = findTakeovers(ctx, opts.Resolver, dangling, cn, concurrency)
+	}
+
 	sort.Slice(res.Confirmed, func(i, j int) bool { return res.Confirmed[i].Host < res.Confirmed[j].Host })
 	sort.Slice(res.Unconfirmed, func(i, j int) bool { return res.Unconfirmed[i].Host < res.Unconfirmed[j].Host })
 	return res, nil

@@ -231,6 +231,24 @@ func SubdomainFindings(res *subdomain.Result) []types.Finding {
 		})
 	}
 
+	// A dangling CNAME to a claimable service is a takeover candidate:
+	// DNS evidence only — claiming it would be an out-of-scope write, so
+	// the finding reports the alias and its dead target, nothing more.
+	for _, t := range res.Takeovers {
+		findings = append(findings, types.Finding{
+			Type:        types.FindingSubdomain,
+			Name:        "Possible subdomain takeover: " + t.Host,
+			Severity:    types.SeverityMedium,
+			Description: fmt.Sprintf("%s aliases to %s, which no longer resolves — if that name is claimable on the service, whoever registers it controls this subdomain's traffic", t.Host, t.CNAME),
+			Evidence:    fmt.Sprintf("CNAME %s → %s (NXDOMAIN)", t.Host, t.CNAME),
+			Confidence:  0.7, // DNS proves the alias dangles; the claim check needs the service
+			Metadata: map[string]string{
+				"host":  t.Host,
+				"cname": t.CNAME,
+			},
+		})
+	}
+
 	for _, rec := range res.Confirmed {
 		srcs := make([]string, 0, len(rec.Sources))
 		for _, s := range rec.Sources {
