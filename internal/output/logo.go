@@ -2,9 +2,11 @@ package output
 
 import (
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/term"
 )
 
 // Version is stamped by the CLI entry point (ldflags version); the
@@ -26,9 +28,14 @@ func RenderLogoOneLine() string {
 }
 
 func SetTabTitle(title string) {
+	// The escape only makes sense on a real terminal: piped --json/--sarif
+	// output must stay byte-clean for jq and CI parsers.
+	if !term.IsTerminal(os.Stdout.Fd()) {
+		return
+	}
 	fmt.Print("\x1b]0;" + title + " \x07")
 }
 
 func SetTab() {
-	SetTabTitle("nice-scan")
+	SetTabTitle("nice_scan")
 }

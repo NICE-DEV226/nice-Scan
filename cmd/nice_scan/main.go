@@ -71,6 +71,12 @@ var (
 )
 
 func main() {
+	// Claim the terminal tab immediately: on a slow terminal the banner may
+	// take a moment, but the title is a 9-byte escape that lands first —
+	// same as devin cli. Covers every command, including --json runs where
+	// the banner is suppressed.
+	output.SetTab()
+
 	root := &cobra.Command{
 		Use:   "nice_scan",
 		Short: "Fast. Precise. Intelligent. — Modern Security Reconnaissance Engine",

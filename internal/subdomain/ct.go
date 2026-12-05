@@ -24,7 +24,7 @@ type CTLogSource struct {
 // owns timeouts/proxy). client may be nil, in which case a bounded default is used.
 func NewCTLogSource(client *http.Client) *CTLogSource {
 	if client == nil {
-		client = &http.Client{Timeout: 30 * time.Second}
+		client = &http.Client{Timeout: 15 * time.Second}
 	}
 	return &CTLogSource{Client: client, BaseURL: "https://crt.sh/"}
 }
@@ -41,7 +41,7 @@ type CertSpotterSource struct {
 // NewCertSpotterSource builds a certspotter source over client (nil → default).
 func NewCertSpotterSource(client *http.Client) *CertSpotterSource {
 	if client == nil {
-		client = &http.Client{Timeout: 30 * time.Second}
+		client = &http.Client{Timeout: 15 * time.Second}
 	}
 	return &CertSpotterSource{Client: client}
 }
@@ -64,7 +64,7 @@ func (c *CertSpotterSource) Hosts(ctx context.Context, domain string) ([]string,
 	req.Header.Set("User-Agent", "nice-Scan subdomain-recon")
 	client := c.Client
 	if client == nil {
-		client = &http.Client{Timeout: 30 * time.Second}
+		client = &http.Client{Timeout: 15 * time.Second}
 	}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -192,7 +192,7 @@ func (c *CTLogSource) Hosts(ctx context.Context, domain string) ([]string, error
 	req.Header.Set("User-Agent", "nice-Scan subdomain-recon")
 	client := c.Client
 	if client == nil {
-		client = &http.Client{Timeout: 30 * time.Second}
+		client = &http.Client{Timeout: 15 * time.Second}
 	}
 	resp, err := client.Do(req)
 	if err != nil {
