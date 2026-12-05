@@ -52,8 +52,12 @@ var csrfFieldFragments = []string{
 
 // formFacts is one parsed <form> element.
 type formFacts struct {
-	Action      string
-	Method      string
+	Action string
+	Method string
+	// MethodSet is true only when the markup declares method="…". An
+	// absent attribute falls back to HTML's GET default — a weak signal
+	// on JS-driven pages where onSubmit intercepts the native submit.
+	MethodSet   bool
 	HasPassword bool
 	HasFile     bool
 	CSRFField   string
@@ -139,11 +143,20 @@ func analyzeFormIntegrity(pageURL, body string) []Finding {
 		absAction := resolveURL(action, pageURL)
 
 		if facts.HasPassword && facts.Method == "GET" {
+			sev := SevHigh
+			desc := "This form carries a password-type input and submits with method=GET — the secret lands in browser history, proxy logs and Referer headers"
+			if !facts.MethodSet {
+				// No method attribute: GET is only the HTML default. On
+				// JS-rendered apps the onSubmit handler usually posts via
+				// fetch instead — markup cannot prove which happens.
+				sev = SevMedium
+				desc = "This form carries a password-type input and declares no method — it defaults to GET unless a script intercepts submission; verify the real request before treating credentials as exposed"
+			}
 			findings = append(findings, Finding{
 				Type:        "form_password_in_get",
 				Name:        fmt.Sprintf("Credentials submitted via GET: %s", label),
-				Severity:    SevHigh,
-				Description: "This form carries a password-type input and submits with method=GET — the secret lands in browser history, proxy logs and Referer headers",
+				Severity:    sev,
+				Description: desc,
 				Evidence:    types.Sanitize(minStr(action, 160)),
 			})
 		}
@@ -225,8 +238,9 @@ func parseFormFacts(segment string) *formFacts {
 	attrs := parseAttrs(openTag)
 
 	facts := &formFacts{
-		Action: attrs["action"],
-		Method: strings.ToUpper(strings.TrimSpace(attrs["method"])),
+		Action:    attrs["action"],
+		Method:    strings.ToUpper(strings.TrimSpace(attrs["method"])),
+		MethodSet: attrs["method"] != "",
 	}
 	if facts.Method == "" {
 		facts.Method = "GET"
