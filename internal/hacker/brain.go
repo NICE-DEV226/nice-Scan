@@ -566,19 +566,11 @@ func (b *Brain) RenderReport(report *Report) {
 	b.println(output.MutedStyle.Render("  Attack complete."))
 }
 
-// redactFinding applies the report-string rule to the remote-controlled text
-// a finding carries before it reaches a report sink.
+// redactFinding delegates to types.RedactFinding — the single source of
+// truth. A local copy used to redact Metadata values with RedactText only,
+// skipping the credential-key masking: a finding carrying
+// Metadata{"password": …} would have leaked the secret into the hacker
+// JSON/HTML reports while every other sink masked it.
 func redactFinding(f Finding) Finding {
-	out := f
-	out.Name = types.RedactText(f.Name)
-	out.Description = types.RedactText(f.Description)
-	out.Evidence = types.RedactText(f.Evidence)
-	if f.Metadata != nil {
-		m := make(map[string]string, len(f.Metadata))
-		for k, v := range f.Metadata {
-			m[k] = types.RedactText(v)
-		}
-		out.Metadata = m
-	}
-	return out
+	return types.RedactFinding(f)
 }
