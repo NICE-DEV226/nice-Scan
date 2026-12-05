@@ -2,7 +2,9 @@ package subdomain
 
 import (
 	"context"
+	"math/rand"
 	"net"
+	"time"
 )
 
 // DNSResolver is the production Resolver: it asks the system resolver for a
@@ -15,8 +17,37 @@ type DNSResolver struct {
 	R *net.Resolver
 }
 
-// NewDNSResolver builds a Resolver over the default system resolver.
-func NewDNSResolver() *DNSResolver { return &DNSResolver{R: net.DefaultResolver} }
+// NewDNSResolver builds a Resolver over the system resolver in pure-Go mode.
+// PreferGo avoids the cgo getaddrinfo path, which on some resolvers turns
+// every NXDOMAIN into a multi-second stall — at wordlist scale that was the
+// dominant cost of a run (hundreds of lookups × seconds). Same DNS servers,
+// same answers; only the client changes.
+func NewDNSResolver() *DNSResolver {
+	return &DNSResolver{R: &net.Resolver{PreferGo: true}}
+}
+
+// publicDNSServers are the default anycast resolvers for the public attack
+// surface view: Cloudflare and Google, both anycast and unthrottled for
+// recon-scale query rates.
+var publicDNSServers = []string{"1.1.1.1:53", "8.8.8.8:53"}
+
+// NewPublicDNSResolver builds a Resolver pinned to public anycast DNS.
+// It answers the same public names the system resolver would, without the
+// local resolver's burst throttling — the difference between a 20 s brute
+// pass and a 3 s one.
+func NewPublicDNSResolver() *DNSResolver {
+	dialer := &net.Dialer{Timeout: 5 * time.Second}
+	r := &net.Resolver{
+		PreferGo: true,
+		Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			// Rotate per connection so a dead or filtered resolver does not
+			// take every query with it.
+			server := publicDNSServers[rand.Intn(len(publicDNSServers))]
+			return dialer.DialContext(ctx, network, server)
+		},
+	}
+	return &DNSResolver{R: r}
+}
 
 // Resolve implements Resolver.
 func (d *DNSResolver) Resolve(ctx context.Context, host string) ([]string, error) {

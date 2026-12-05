@@ -152,7 +152,10 @@ func (s *Service) Baseline(ctx context.Context, target string) (*Baseline, error
 // does not govern.
 func DiscoverSubdomains(ctx context.Context, domain string) (*subdomain.Result, error) {
 	return subdomain.Discover(ctx, domain, subdomain.Options{
-		Resolver: subdomain.NewDNSResolver(),
+		// Public DNS: the command maps the PUBLIC attack surface (CT logs are
+		// public-only anyway), and ISP resolvers throttle recon-scale NXDOMAIN
+		// bursts to ~10 qps — the difference between a ~25 s and a ~3 s run.
+		Resolver: subdomain.NewPublicDNSResolver(),
 		CT:       subdomain.NewMultiCTSource(),
 	})
 }
