@@ -21,6 +21,7 @@ func DefaultActions(cfg *types.Config) []Action {
 		&SmartHeadersAction{},
 		&TLSInspectorAction{},
 		&FormIntegrityAction{},
+		&HostHeaderAction{},
 		&PortScanAction{},
 		&LoginBruteAction{},
 		&JSSecretsAction{},
