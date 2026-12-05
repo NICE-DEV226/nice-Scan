@@ -157,6 +157,7 @@ func DiscoverSubdomains(ctx context.Context, domain string) (*subdomain.Result, 
 		// bursts to ~10 qps — the difference between a ~25 s and a ~3 s run.
 		Resolver: subdomain.NewPublicDNSResolver(),
 		CT:       subdomain.NewMultiCTSource(),
+		Passive:  subdomain.DefaultPassiveSources(),
 	})
 }
 

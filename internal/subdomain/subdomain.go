@@ -25,6 +25,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
 	"sort"
 	"strings"
 	"sync"
@@ -81,6 +82,13 @@ type Options struct {
 	// Concurrency bounds how many candidate resolutions run at once.
 	// Defaults to 16.
 	Concurrency int
+
+	// Passive widens the candidate set through third-party subdomain
+	// indexes (hackertarget, OTX, urlscan, anubis…). These are candidate
+	// GENERATORS only: a name they return still needs the CT family AND a
+	// live DNS resolution to be confirmed — they improve recall, never
+	// corroborate. Nil/empty disables the channel.
+	Passive []CTSource
 }
 
 // Record is one candidate subdomain with the evidence behind it.
@@ -179,9 +187,42 @@ func Discover(ctx context.Context, domain string, opts Options) (*Result, error)
 			res.Warnings = append(res.Warnings, name+": "+e)
 		}
 	}
+
+	// 2b. Passive indexes widen recall: they see names that never had a
+	// certificate (decommissioned hosts, historical DNS). Queried
+	// concurrently — a slow index must not serialize the others. Their
+	// output feeds cand only, never ctSet.
+	passiveSet := map[string]bool{}
+	if len(opts.Passive) > 0 {
+		type pout struct {
+			idx   int
+			hosts []string
+			err   error
+		}
+		pch := make(chan pout, len(opts.Passive))
+		for i, src := range opts.Passive {
+			go func(i int, src CTSource) {
+				hosts, err := src.Hosts(ctx, domain)
+				pch <- pout{i, hosts, err}
+			}(i, src)
+		}
+		for range opts.Passive {
+			o := <-pch
+			if o.err != nil {
+				res.Warnings = append(res.Warnings, fmt.Sprintf("passive-%d: %v", o.idx, o.err))
+				continue
+			}
+			for _, h := range o.hosts {
+				h = normalizeHost(h)
+				if h == domain || strings.HasSuffix(h, "."+domain) {
+					passiveSet[h] = true
+				}
+			}
+		}
+	}
 	sort.Strings(res.Warnings)
 
-	// 3. Merge the brute candidates with the CT candidates.
+	// 3. Merge the brute candidates with the CT and passive candidates.
 	cand := map[string]bool{}
 	for _, label := range labels {
 		l := sanitizeLabel(label)
@@ -191,6 +232,9 @@ func Discover(ctx context.Context, domain string, opts Options) (*Result, error)
 		cand[l+"."+domain] = true
 	}
 	for h := range ctSet {
+		cand[h] = true
+	}
+	for h := range passiveSet {
 		cand[h] = true
 	}
 	res.Candidates = len(cand)
