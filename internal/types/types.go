@@ -41,6 +41,12 @@ type Request struct {
 	// and "our wordlist named this" stay distinguishable all the way to the
 	// report instead of collapsing into one 200-okay conclusion.
 	Origin PathOrigin
+
+	// NoRedirect asks the transport to return the first 3xx response
+	// unfollowed. Detectors that inspect Location headers (open redirect,
+	// login-flow analysis) need the raw hop — following it would either
+	// leave scope or hide the evidence.
+	NoRedirect bool
 }
 
 // RedirectHop records one hop of an internally-followed redirect chain:

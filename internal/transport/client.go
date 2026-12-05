@@ -251,6 +251,9 @@ func sameChannel(a, b *url.URL) bool {
 // hopsCtxKey carries the per-request redirect-hop buffer.
 type hopsCtxKey struct{}
 
+// noRedirectCtxKey marks a request whose first 3xx must be returned raw.
+type noRedirectCtxKey struct{}
+
 func WithRateLimit(r int) ClientOption {
 	return func(o *clientOptions) { o.rateLimit = r }
 }
@@ -344,6 +347,11 @@ func NewClient(opts ...ClientOption) *Client {
 		httpClient.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 			if len(via) >= o.maxRedirects {
 				return fmt.Errorf("max redirects exceeded (%d)", o.maxRedirects)
+			}
+			// A detector asked for the raw 3xx: hand back the response
+			// instead of following — the Location is the evidence.
+			if req.Context().Value(noRedirectCtxKey{}) != nil {
+				return http.ErrUseLastResponse
 			}
 
 			// Interim hop capture: this request was built from a 3xx
@@ -636,6 +644,9 @@ func (c *Client) execute(ctx context.Context, req *types.Request) (*types.Respon
 	// handles) can record the chain the caller otherwise never receives.
 	var hops []types.RedirectHop
 	httpReq = httpReq.WithContext(context.WithValue(httpReq.Context(), hopsCtxKey{}, &hops))
+	if req.NoRedirect {
+		httpReq = httpReq.WithContext(context.WithValue(httpReq.Context(), noRedirectCtxKey{}, true))
+	}
 
 	if len(req.Body) > 0 {
 		httpReq.Body = io.NopCloser(bytes.NewReader(req.Body))
