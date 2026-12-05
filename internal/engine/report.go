@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/NICE-DEV226/nice-Scan/internal/reportcss"
 	"github.com/NICE-DEV226/nice-Scan/internal/types"
 )
 
@@ -116,41 +117,16 @@ func (r *Report) RenderHTML() string {
 	b.WriteString(html.EscapeString(r.Target))
 	b.WriteString(`</title>
 <style>
-:root {
-  --ink: #1c1a17; --ink-soft: #4a463f; --ink-faint: #8a857a;
-  --rule: #d8d4c8; --paper: #fdfcf8; --accent: #8c2f1b;
-  --sev-critical: #8c2f1b; --sev-high: #a05a12; --sev-medium: #7a6210;
-  --sev-low: #4d6b2f; --sev-info: #5c5648;
-}
-* { box-sizing: border-box; }
-body {
+`)
+	b.WriteString(reportcss.Tokens)
+	b.WriteString(reportcss.Base)
+	b.WriteString(`body {
   font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
   color: var(--ink); background: var(--paper);
   max-width: 960px; margin: 0 auto; padding: 40px 36px 56px;
   font-size: 13px; line-height: 1.55;
 }
-h1, h2, h3 { font-family: Georgia, "Times New Roman", serif; font-weight: 600; }
 h1 { font-size: 26px; margin: 0 0 2px; }
-h2 {
-  font-size: 15px; margin: 34px 0 4px; padding-bottom: 7px;
-  border-bottom: 2px solid var(--ink);
-}
-h2 .count { color: var(--ink-faint); font-family: Georgia, serif;
-            font-size: 12px; letter-spacing: .1em; margin-left: 8px; }
-.sub { color: var(--ink-faint); font-size: 11px; letter-spacing: .05em;
-       text-transform: uppercase; }
-
-.cover { border-top: 5px solid var(--accent); padding-top: 16px; margin-bottom: 8px; }
-.cover .doc-kind { color: var(--accent); font-size: 10.5px; font-weight: 700;
-                   letter-spacing: .18em; text-transform: uppercase; }
-.meta-grid {
-  display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px;
-  background: var(--rule); border: 1px solid var(--rule); margin-top: 20px;
-}
-.meta-grid > div { background: var(--paper); padding: 9px 11px; }
-.meta-grid dt { font-size: 9.5px; text-transform: uppercase; letter-spacing: .1em;
-                color: var(--ink-faint); margin-bottom: 2px; }
-.meta-grid dd { margin: 0; font-size: 12.5px; font-weight: 600; }
 
 /* severity tiles */
 .tiles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 1px;
@@ -216,15 +192,6 @@ h2 .count { color: var(--ink-faint); font-family: Georgia, serif;
 }
 .f-meta { font-size: 10.5px; color: var(--ink-faint); margin-top: 6px;
           font-family: "SF Mono", Menlo, Consolas, monospace; }
-
-.footer {
-  margin-top: 44px; padding-top: 12px; border-top: 1px solid var(--rule);
-  color: var(--ink-faint); font-size: 10.5px; text-align: center;
-}
-@media print {
-  body { padding: 0; max-width: none; font-size: 11px; }
-  .finding { page-break-inside: avoid; }
-}
 </style>
 </head>
 <body>
@@ -361,7 +328,7 @@ func (r *Report) renderSection(b *strings.Builder, title string, findings []type
 		b.WriteString(`">`)
 		b.WriteString(string(f.Type))
 		b.WriteString(`</span> <span class="f-name">`)
-		b.WriteString(escapeHTML(f.Name))
+		b.WriteString(html.EscapeString(f.Name))
 		b.WriteString(`</span> <span class="sev `)
 		b.WriteString(sevClass)
 		b.WriteString(`">`)
@@ -374,13 +341,13 @@ func (r *Report) renderSection(b *strings.Builder, title string, findings []type
 
 		if f.Description != "" {
 			b.WriteString(`<div class="f-desc">`)
-			b.WriteString(escapeHTML(f.Description))
+			b.WriteString(html.EscapeString(f.Description))
 			b.WriteString(`</div>`)
 		}
 
 		if f.Evidence != "" {
 			b.WriteString(`<div class="f-evidence">`)
-			b.WriteString(escapeHTML(f.Evidence))
+			b.WriteString(html.EscapeString(f.Evidence))
 			b.WriteString(`</div>`)
 		}
 
@@ -391,20 +358,13 @@ func (r *Report) renderSection(b *strings.Builder, title string, findings []type
 			}
 			if len(metaParts) > 0 {
 				b.WriteString(`<div class="f-meta">`)
-				b.WriteString(escapeHTML(strings.Join(metaParts, " | ")))
+				b.WriteString(html.EscapeString(strings.Join(metaParts, " | ")))
 				b.WriteString(`</div>`)
 			}
 		}
 
 		b.WriteString(`</div>`)
 	}
-}
-
-func escapeHTML(s string) string {
-	s = strings.ReplaceAll(s, "&", "&amp;")
-	s = strings.ReplaceAll(s, "<", "&lt;")
-	s = strings.ReplaceAll(s, ">", "&gt;")
-	return s
 }
 
 func (r *Report) Save(path string) error {

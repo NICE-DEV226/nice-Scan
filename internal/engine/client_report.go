@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/NICE-DEV226/nice-Scan/internal/reportcss"
 	"github.com/NICE-DEV226/nice-Scan/internal/types"
 )
 
@@ -44,55 +45,26 @@ func (r *Report) RenderClientHTML() string {
 	b.WriteString(esc(r.Target))
 	b.WriteString(`</title>
 <style>
-:root {
-  --ink: #1c1a17;
-  --ink-soft: #4a463f;
-  --ink-faint: #8a857a;
-  --rule: #d8d4c8;
-  --paper: #fdfcf8;
-  --accent: #8c2f1b;
-  --sev-critical: #8c2f1b;
-  --sev-high: #a05a12;
-  --sev-medium: #7a6210;
-  --sev-low: #4d6b2f;
-  --sev-info: #5c5648;
-}
-* { box-sizing: border-box; }
-html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-body {
+`)
+	b.WriteString(reportcss.Tokens)
+	b.WriteString(reportcss.Base)
+	b.WriteString(`body {
   font-family: "Helvetica Neue", Helvetica, Arial, "Segoe UI", sans-serif;
   color: var(--ink); background: var(--paper);
   max-width: 800px; margin: 0 auto; padding: 48px 40px 64px;
   font-size: 13.5px; line-height: 1.6;
 }
-h1, h2, h3 { font-family: Georgia, "Times New Roman", serif; font-weight: 600; }
 h1 { font-size: 30px; letter-spacing: -0.01em; margin: 0 0 2px; }
-h2 {
-  font-size: 17px; margin: 40px 0 4px; padding-bottom: 8px;
-  border-bottom: 2px solid var(--ink);
-}
+h2 { font-size: 17px; margin: 40px 0 4px; }
 h2 .num { color: var(--ink-faint); font-family: Georgia, serif; font-size: 13px;
           letter-spacing: .12em; text-transform: uppercase; margin-right: 10px; }
 h3 { font-size: 14.5px; margin: 26px 0 6px; }
-.sub { color: var(--ink-faint); font-size: 12px; letter-spacing: .04em;
-       text-transform: uppercase; }
-
-/* ── Cover block ─────────────────────────────────────────── */
-.cover {
-  border-top: 5px solid var(--accent);
-  padding-top: 18px; margin-bottom: 28px;
-}
-.cover .doc-kind { color: var(--accent); font-size: 11px; font-weight: 700;
-                   letter-spacing: .18em; text-transform: uppercase; }
-.meta-grid {
-  display: grid; grid-template-columns: repeat(4, 1fr);
-  gap: 1px; background: var(--rule); border: 1px solid var(--rule);
-  margin: 22px 0 0;
-}
-.meta-grid > div { background: var(--paper); padding: 10px 12px; }
-.meta-grid dt { font-size: 10px; text-transform: uppercase; letter-spacing: .1em;
-                color: var(--ink-faint); margin-bottom: 2px; }
-.meta-grid dd { margin: 0; font-size: 13px; font-weight: 600; }
+.sub { font-size: 12px; letter-spacing: .04em; }
+.cover { padding-top: 18px; margin-bottom: 28px; }
+.cover .doc-kind { font-size: 11px; }
+.meta-grid { margin: 22px 0 0; }
+.meta-grid dt { font-size: 10px; }
+.meta-grid dd { font-size: 13px; }
 
 /* ── Risk banner ─────────────────────────────────────────── */
 .risk {
@@ -175,18 +147,14 @@ td.num { font-variant-numeric: tabular-nums; text-align: right; }
 ul.tight { margin: 8px 0; padding-left: 20px; }
 ul.tight li { margin: 4px 0; }
 
-.footer {
-  margin-top: 48px; padding-top: 14px; border-top: 1px solid var(--rule);
-  color: var(--ink-faint); font-size: 11px; line-height: 1.55;
-}
+.footer { margin-top: 48px; padding-top: 14px; font-size: 11px;
+          line-height: 1.55; text-align: left; }
 .footer strong { color: var(--ink-soft); }
 
-@page { margin: 16mm; }
 @media print {
-  body { padding: 0; max-width: none; font-size: 11.5px; }
+  body { font-size: 11.5px; }
   h2 { page-break-after: avoid; }
-  .finding { page-break-inside: avoid; }
-  .cover, .risk, table { page-break-inside: avoid; }
+  .risk { page-break-inside: avoid; }
 }
 </style>
 </head>
