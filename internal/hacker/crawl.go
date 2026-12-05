@@ -48,6 +48,32 @@ func (a *CrawlAction) Execute(ctx context.Context, target string, kb *Knowledge,
 		}
 	}
 
+	// Wayback-recon endpoints are historical URLs the live site no longer
+	// links: exactly the surface a crawl should still walk. They arrive
+	// through kb from PassiveRecon — same host and GET only, same seed
+	// cap, and dead links just cost one fetch each.
+	wbSeeds := 0
+	for _, ep := range kb.GetEndpoints() {
+		if wbSeeds >= 20 {
+			break
+		}
+		u := ep.Path
+		if u == "" || (ep.Method != "" && ep.Method != "GET") {
+			continue
+		}
+		if !strings.HasPrefix(u, "http") {
+			u = strings.TrimRight(baseURL, "/") + "/" + strings.TrimLeft(u, "/")
+		}
+		if !isSameDomain(u, baseURL) || visited[u] {
+			continue
+		}
+		visited[u] = true
+		depth[u] = 0
+		queue = append(queue, u)
+		kb.SetParentURL(u, baseURL)
+		wbSeeds++
+	}
+
 	var findings []Finding
 
 	// Per-page INFO observations ("JavaScript files discovered", "Large page
