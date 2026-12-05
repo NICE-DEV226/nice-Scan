@@ -206,7 +206,7 @@ func (a *SQLiAction) Execute(ctx context.Context, target string, kb *Knowledge, 
 					setQueryParam(pt.url, pt.param, pr.t), len(rT1.Body),
 					setQueryParam(pt.url, pt.param, pr.f), len(rF1.Body),
 					len(baseResp.Body)),
-				Details: map[string]string{
+				Metadata: map[string]string{
 					"param":    pt.param,
 					"method":   "boolean-differential-replayed",
 					"endpoint": benURL,
@@ -259,7 +259,7 @@ func (a *SQLiAction) Execute(ctx context.Context, target string, kb *Knowledge, 
 						"Sleep payload delayed two consecutive responses above the endpoint's baseline latency (%v then %v with baseline %v)",
 						r1.Duration, r2.Duration, baseResp.Duration),
 					Evidence: setQueryParam(pt.url, pt.param, tv),
-					Details: map[string]string{
+					Metadata: map[string]string{
 						"param":    pt.param,
 						"method":   "time-gated-2-of-2",
 						"baseline": baseResp.Duration.String(),

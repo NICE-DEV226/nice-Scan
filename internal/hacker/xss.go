@@ -124,7 +124,7 @@ func (a *XSSAction) Execute(ctx context.Context, target string, kb *Knowledge, c
 					Description: fmt.Sprintf(
 						"Canary-tagged probe reflected executable markup outside neutralizing containers (param %q, vector %s)", param, vectorName),
 					Evidence: fmt.Sprintf("URL: %s\nReflection: %s", probeURL, rx.Snippet),
-					Details: map[string]string{
+					Metadata: map[string]string{
 						"param":  param,
 						"vector": vectorName,
 						"method": "canary-reflection-differential",

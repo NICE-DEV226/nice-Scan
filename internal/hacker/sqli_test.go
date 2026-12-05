@@ -72,7 +72,7 @@ func TestSQLiSilentOnStaticEchoApp(t *testing.T) {
 	res := (&SQLiAction{}).Execute(context.Background(), srv.URL, kb, client)
 
 	for _, f := range res.Findings {
-		if strings.HasPrefix(f.Type, "sqli_") && f.Type != "sqli_error_surfaces" {
+		if strings.HasPrefix(string(f.Type), "sqli_") && f.Type != "sqli_error_surfaces" {
 			t.Fatalf("static app must not produce %q findings", f.Type)
 		}
 	}
@@ -195,7 +195,7 @@ func TestSleepGateLatencyRules(t *testing.T) {
 func findingsOf(res ActionResult) []string {
 	out := make([]string, 0, len(res.Findings))
 	for _, f := range res.Findings {
-		out = append(out, f.Type)
+		out = append(out, string(f.Type))
 	}
 	return out
 }

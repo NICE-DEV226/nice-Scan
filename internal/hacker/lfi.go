@@ -358,7 +358,7 @@ func (a *UploadAction) Execute(ctx context.Context, target string, kb *Knowledge
 					Severity:    SevMedium,
 					Description: fmt.Sprintf("The endpoint stored the uploaded %s and served it back at %s — the scanner read its unique marker from that URL (arbitrary file write; execution not demonstrated here)", up.filename, storedURL),
 					Evidence:    storedURL,
-					Details: map[string]string{
+					Metadata: map[string]string{
 						"filename":   up.filename,
 						"stored_url": storedURL,
 						"method":     "multipart-marker-retrieval",
@@ -375,7 +375,7 @@ func (a *UploadAction) Execute(ctx context.Context, target string, kb *Knowledge
 					Severity:    SevInfo,
 					Description: "The endpoint returned success for a genuine multipart file POST, but the marker could not be retrieved from any same-origin path — the scanner cannot claim an upload without read-back proof",
 					Evidence:    page.URL,
-					Details:     map[string]string{"filename": up.filename, "status": "not-verified"},
+					Metadata:    map[string]string{"filename": up.filename, "status": "not-verified"},
 				})
 			}
 

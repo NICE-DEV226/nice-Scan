@@ -461,7 +461,7 @@ func (a *JSSecretsAction) Execute(ctx context.Context, target string, kb *Knowle
 				Description: fmt.Sprintf("%s matches the %s pattern in the asset body. %s.",
 					hit.Pattern, hit.Pattern, hit.Verify),
 				Evidence: fmt.Sprintf("%s at byte offset %d in %s", types.RedactSecretValue(hit.Literal), hit.Offset, types.Sanitize(asset)),
-				Details: map[string]string{
+				Metadata: map[string]string{
 					"pattern":        hit.Pattern,
 					"asset":          asset,
 					"offset":         fmt.Sprintf("%d", hit.Offset),

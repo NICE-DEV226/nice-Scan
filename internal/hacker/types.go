@@ -56,14 +56,11 @@ type Capability struct {
 	Details map[string]string
 }
 
-type Finding struct {
-	Type        string
-	Name        string
-	Severity    Severity
-	Description string
-	Evidence    string
-	Details     map[string]string
-}
+// Finding aliases the engine finding so engagement results flow through
+// the same sinks (terminal, JSON, SARIF, HTML reports) as scan findings.
+// Details was renamed Metadata to match; Confidence/Prov stay unset —
+// the hacker pipeline reports evidence text, not engine-grade proofs.
+type Finding = types.Finding
 
 type Credential struct {
 	Username string

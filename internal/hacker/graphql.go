@@ -130,7 +130,7 @@ func (a *GraphQLMutateAction) Execute(ctx context.Context, target string, kb *Kn
 				Severity:    SevInfo,
 				Description: fmt.Sprintf("Mutations available to test for privilege escalation / IDOR at %s — none were sent; run with --destructive to exercise them", a.endpoint),
 				Evidence:    a.endpoint,
-				Details:     map[string]string{"status": "hypothesis", "mutations": strings.Join(a.mutations, ", ")},
+				Metadata:    map[string]string{"status": "hypothesis", "mutations": strings.Join(a.mutations, ", ")},
 			},
 		},
 	}

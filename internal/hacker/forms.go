@@ -92,7 +92,7 @@ func (a *FormIntegrityAction) Execute(ctx context.Context, target string, kb *Kn
 		inspected++
 
 		for _, f := range analyzeFormIntegrity(page.URL, string(resp.Body)) {
-			key := f.Type + "|" + f.Name
+			key := string(f.Type) + "|" + f.Name
 			if seen[key] {
 				continue
 			}

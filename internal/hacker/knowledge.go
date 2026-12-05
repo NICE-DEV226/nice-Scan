@@ -85,7 +85,7 @@ func (kb *Knowledge) deriveCapabilities(f Finding) {
 		"subdomain": "has_subdomain",
 	}
 	for key, capName := range capMap {
-		if containsFold(f.Name, key) || containsFold(f.Type, key) ||
+		if containsFold(f.Name, key) || containsFold(string(f.Type), key) ||
 			containsFold(f.Description, key) || containsFold(f.Evidence, key) {
 			if !kb.hasCapability(capName) {
 				kb.capabilities = append(kb.capabilities, Capability{

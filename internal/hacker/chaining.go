@@ -177,7 +177,7 @@ func (a *GenericChainAction) Execute(ctx context.Context, target string, kb *Kno
 			Severity:    SevInfo,
 			Description: a.pattern.Impact,
 			Evidence:    fmt.Sprintf("Potential risk %.0f/10 if executed — capabilities met, no contact made", a.pattern.Risk),
-			Details: map[string]string{
+			Metadata: map[string]string{
 				"status":      "hypothesis",
 				"requires":    strings.Join(a.pattern.Requires, ", "),
 				"risk_if_run": fmt.Sprintf("%.0f", a.pattern.Risk),

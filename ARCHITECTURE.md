@@ -63,7 +63,7 @@ la règle est simple :
 | Plan | Commande | Rôle | Findings |
 |---|---|---|---|
 | `engine` | `scan`, `audit`, `tech`, `tls`, `subdomains` | **Couverture** : surface, configuration, exposition. Chaque réponse est analysée par des analyseurs et notée d'une provenance (prouvé / corroboré / indiqué). | `types.Finding` — gradés |
-| `hacker` | `hack` | **Preuve** : planner déterministe par forward-chaining sur capabilities *vérifiées* ; chaque action doit rapporter une exécution observée (marqueur, écho, différentiel). | `hacker.Finding` — actions à preuve |
+| `hacker` | `hack` | **Preuve** : planner déterministe par forward-chaining sur capabilities *vérifiées* ; chaque action doit rapporter une exécution observée (marqueur, écho, différentiel). | `types.Finding` (alias `hacker.Finding`) — actions à preuve |
 | `exploit` | `exploit` | **Exploitation ciblée** : modules pilotés (login, IDOR, privesc, registration, session/token) via le service `recon`. | Findings service |
 
 Règles qui en découlent :

@@ -128,7 +128,7 @@ collect:
 			Severity:    SevMedium,
 			Description: fmt.Sprintf("Certificate Transparency logs reveal %d subdomains", len(subdomains)),
 			Evidence:    strings.Join(subdomains[:min(10, len(subdomains))], ", "),
-			Details:     map[string]string{"count": fmt.Sprintf("%d", len(subdomains))},
+			Metadata:    map[string]string{"count": fmt.Sprintf("%d", len(subdomains))},
 		})
 
 		kb.AddCapability(Capability{
@@ -176,7 +176,7 @@ collect:
 			Severity:    SevLow,
 			Description: "Wayback Machine reveals historical endpoints that may not be indexed anymore",
 			Evidence:    strings.Join(waybackURLs[:min(10, len(waybackURLs))], ", "),
-			Details:     map[string]string{"count": fmt.Sprintf("%d", len(waybackURLs))},
+			Metadata:    map[string]string{"count": fmt.Sprintf("%d", len(waybackURLs))},
 		})
 
 		for _, wu := range waybackURLs {

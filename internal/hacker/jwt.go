@@ -209,7 +209,7 @@ func (a *JWTForgeNoneAction) Execute(ctx context.Context, target string, kb *Kno
 			Severity:    SevMedium,
 			Description: "Forged locally with alg=none and escalated role; no request carrying it was ever validated by the target",
 			Evidence:    types.RedactSecretValue(tokens[0]),
-			Details:     map[string]string{"tokens": fmt.Sprintf("%d variants generated", len(tokens))},
+			Metadata:    map[string]string{"tokens": fmt.Sprintf("%d variants generated", len(tokens))},
 		},
 	}
 	return ActionResult{Findings: findings}

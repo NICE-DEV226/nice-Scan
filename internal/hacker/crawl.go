@@ -169,7 +169,7 @@ func (a *CrawlAction) Execute(ctx context.Context, target string, kb *Knowledge,
 					},
 				})
 				kb.AddFinding(Finding{
-					Type:        fc.name,
+					Type:        types.FindingType(fc.name),
 					Name:        fc.name + " form detected",
 					Severity:    SevMedium,
 					Description: "Form found on " + u,

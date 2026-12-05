@@ -191,7 +191,7 @@ func (a *SourceMapAction) Execute(ctx context.Context, target string, kb *Knowle
 				Severity:    sev,
 				Description: fmt.Sprintf("The build shipped a valid Source Map v3 (%d entries in sources) reachable at %s — %s", len(doc.Sources), mapURL, impact),
 				Evidence:    types.Sanitize(fmt.Sprintf("%s — sources: %s", mapURL, strings.Join(previewSources(doc.Sources, 3), ", "))),
-				Details:     details,
+				Metadata:    details,
 			})
 
 			// Hardcoded credentials in the original sources are the payoff
@@ -221,7 +221,7 @@ func (a *SourceMapAction) Execute(ctx context.Context, target string, kb *Knowle
 						Description: fmt.Sprintf("The published source map embeds the original file %s, which contains a %s literal. %s.",
 							types.Sanitize(minStr(name, 120)), hit.Pattern, hit.Verify),
 						Evidence: fmt.Sprintf("%s at byte offset %d in %s (from %s)", types.RedactSecretValue(hit.Literal), hit.Offset, types.Sanitize(minStr(name, 120)), types.Sanitize(mapURL)),
-						Details: map[string]string{
+						Metadata: map[string]string{
 							"pattern":        hit.Pattern,
 							"source_file":    name,
 							"map":            mapURL,

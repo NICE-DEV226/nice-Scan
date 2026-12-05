@@ -37,8 +37,8 @@ func TestCertificateSANsAreReported(t *testing.T) {
 	if !strings.Contains(f.Evidence, "www.example.com") {
 		t.Errorf("evidence must list the SANs, got %q", f.Evidence)
 	}
-	if f.Details["issuer"] != "Test CA" {
-		t.Errorf("issuer detail = %q, want Test CA", f.Details["issuer"])
+	if f.Metadata["issuer"] != "Test CA" {
+		t.Errorf("issuer detail = %q, want Test CA", f.Metadata["issuer"])
 	}
 }
 

@@ -8,7 +8,7 @@ import (
 func findingsByType(fs []Finding) map[string]Finding {
 	out := make(map[string]Finding, len(fs))
 	for _, f := range fs {
-		out[f.Type] = f
+		out[string(f.Type)] = f
 	}
 	return out
 }

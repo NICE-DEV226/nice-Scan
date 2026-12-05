@@ -567,19 +567,18 @@ func (b *Brain) RenderReport(report *Report) {
 }
 
 // redactFinding applies the report-string rule to the remote-controlled text
-// a finding carries. hacker.Finding is the brain's own shape, not
-// types.Finding, so the fields are filtered here rather than converted.
+// a finding carries before it reaches a report sink.
 func redactFinding(f Finding) Finding {
 	out := f
 	out.Name = types.RedactText(f.Name)
 	out.Description = types.RedactText(f.Description)
 	out.Evidence = types.RedactText(f.Evidence)
-	if f.Details != nil {
-		m := make(map[string]string, len(f.Details))
-		for k, v := range f.Details {
+	if f.Metadata != nil {
+		m := make(map[string]string, len(f.Metadata))
+		for k, v := range f.Metadata {
 			m[k] = types.RedactText(v)
 		}
-		out.Details = m
+		out.Metadata = m
 	}
 	return out
 }

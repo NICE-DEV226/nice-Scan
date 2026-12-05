@@ -49,7 +49,7 @@ func TestCMDDetectorSuspectsOnEchoOnly(t *testing.T) {
 	if f.Severity == SevCritical {
 		t.Errorf("echo-only differential claimed critical: %q", f.Name)
 	}
-	if !strings.Contains(f.Type, "suspect") {
+	if !strings.Contains(string(f.Type), "suspect") {
 		t.Errorf("finding type = %q, want the suspect class", f.Type)
 	}
 	if vulnURL != "" {

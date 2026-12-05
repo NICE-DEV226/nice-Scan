@@ -249,7 +249,7 @@ func analyzeTLSFindings(host string, state *tls.ConnectionState, verifyErr error
 				leaf.NotAfter.UTC().Format("2006-01-02"),
 				leaf.SignatureAlgorithm.String()),
 			Evidence: evidence,
-			Details: map[string]string{
+			Metadata: map[string]string{
 				"sans":        strings.Join(details, ","),
 				"issuer":      types.Sanitize(leaf.Issuer.CommonName),
 				"not_after":   leaf.NotAfter.UTC().Format(time.RFC3339),

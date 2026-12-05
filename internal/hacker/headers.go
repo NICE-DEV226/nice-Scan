@@ -84,7 +84,7 @@ func (a *SmartHeadersAction) Execute(ctx context.Context, target string, kb *Kno
 		parsed := analyzeSecurityHeaders(probe.URL, probe.Label, resp.Headers)
 		analyzed++
 		for _, f := range parsed {
-			key := f.Type + "|" + f.Name
+			key := string(f.Type) + "|" + f.Name
 			if seen[key] {
 				continue
 			}
@@ -397,12 +397,12 @@ func analyzeCookie(label, raw string, isHTTPS bool) []Finding {
 	var findings []Finding
 	add := func(typ, title string, sev Severity, desc string) {
 		findings = append(findings, Finding{
-			Type:        typ,
+			Type:        types.FindingType(typ),
 			Name:        fmt.Sprintf("%s: %s", title, label),
 			Severity:    sev,
 			Description: desc,
 			Evidence:    types.Sanitize("Set-Cookie: " + raw),
-			Details:     map[string]string{"cookie": name},
+			Metadata:    map[string]string{"cookie": name},
 		})
 	}
 

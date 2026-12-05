@@ -157,7 +157,7 @@ func (a *LoginBruteAction) Execute(ctx context.Context, target string, kb *Knowl
 					Severity:    SevCritical,
 					Description: fmt.Sprintf("A credential pair the target leaked (%s) is accepted at %s — differential verdict vs junk baseline. This is the owner's live credential, not a guessed one.", cred.Source, actionURL),
 					Evidence:    fmt.Sprintf("%s:%s → %d richer than baseline", types.Sanitize(cred.Username), types.MaskSecret(cred.Password), loginResp.StatusCode),
-					Details:     map[string]string{"verification": "baseline-differential", "source": cred.Source, "origin": "discovered"},
+					Metadata:    map[string]string{"verification": "baseline-differential", "source": cred.Source, "origin": "discovered"},
 				})
 				spawned = append(spawned, &PostLoginCrawlAction{
 					username:   cred.Username,
@@ -200,7 +200,7 @@ func (a *LoginBruteAction) Execute(ctx context.Context, target string, kb *Knowl
 						Severity:    SevCritical,
 						Description: fmt.Sprintf("Login successful at %s (differential verdict vs junk-credential baseline)", actionURL),
 						Evidence:    fmt.Sprintf("%s:%s → %d richer than baseline", types.Sanitize(cred[0]), types.MaskSecret(cred[1]), loginResp.StatusCode),
-						Details:     map[string]string{"verification": "baseline-differential"},
+						Metadata:    map[string]string{"verification": "baseline-differential"},
 					})
 
 					spawned = append(spawned, &PostLoginCrawlAction{
