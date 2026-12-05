@@ -5,16 +5,20 @@ import (
 	"time"
 
 	"github.com/NICE-DEV226/nice-Scan/internal/transport"
+	"github.com/NICE-DEV226/nice-Scan/internal/types"
 )
 
-type Severity string
+// Severity aliases the engine severity so hacker findings and engine
+// findings share one severity vocabulary — the engagement report and the
+// scan sinks can compare them without a conversion table.
+type Severity = types.Severity
 
 const (
-	SevInfo     Severity = "info"
-	SevLow      Severity = "low"
-	SevMedium   Severity = "medium"
-	SevHigh     Severity = "high"
-	SevCritical Severity = "critical"
+	SevInfo     = types.SeverityInfo
+	SevLow      = types.SeverityLow
+	SevMedium   = types.SeverityMedium
+	SevHigh     = types.SeverityHigh
+	SevCritical = types.SeverityCritical
 )
 
 // Capability origin values. Three provenance tiers:
