@@ -3,6 +3,7 @@ package subdomain
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -26,6 +27,149 @@ func NewCTLogSource(client *http.Client) *CTLogSource {
 		client = &http.Client{Timeout: 30 * time.Second}
 	}
 	return &CTLogSource{Client: client, BaseURL: "https://crt.sh/"}
+}
+
+// CertSpotterSource is a second CT family API (api.certspotter.com). crt.sh
+// is a single volunteer-run instance that rate-limits and 502s under load;
+// certspotter is a separate operator, so a failure on one does not silence
+// the family. It returns the same class of evidence — names that once had a
+// real certificate issued.
+type CertSpotterSource struct {
+	Client *http.Client
+}
+
+// NewCertSpotterSource builds a certspotter source over client (nil → default).
+func NewCertSpotterSource(client *http.Client) *CertSpotterSource {
+	if client == nil {
+		client = &http.Client{Timeout: 30 * time.Second}
+	}
+	return &CertSpotterSource{Client: client}
+}
+
+const certSpotterURL = "https://api.certspotter.com/v1/issuances" +
+	"?domain=%s&include_subdomains=true&match_wildcards=true&expand=dns_names"
+
+// certSpotterEntry mirrors the dns_names field of a certspotter issuance.
+type certSpotterEntry struct {
+	DNSNames []string `json:"dns_names"`
+}
+
+// Hosts implements CTSource against the certspotter v1 API.
+func (c *CertSpotterSource) Hosts(ctx context.Context, domain string) ([]string, error) {
+	q := fmt.Sprintf(certSpotterURL, domain)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, q, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "nice-Scan subdomain-recon")
+	client := c.Client
+	if client == nil {
+		client = &http.Client{Timeout: 30 * time.Second}
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("certspotter returned status %d", resp.StatusCode)
+	}
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, ctMaxBody))
+	var arr []certSpotterEntry
+	if err := json.Unmarshal(body, &arr); err != nil {
+		return nil, fmt.Errorf("certspotter returned non-JSON body")
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, e := range arr {
+		for _, name := range e.DNSNames {
+			h := normalizeHost(name)
+			if h == "" || seen[h] {
+				continue
+			}
+			seen[h] = true
+			out = append(out, h)
+		}
+	}
+	return out, nil
+}
+
+// MultiCTSource fans a CT query out to several independent log APIs and
+// merges their answers. One provider being down must not zero the family —
+// that is exactly how "0 confirmed" used to be printed while crt.sh was
+// 502ing. Per-source failures are recorded and exposed via SourceErrors so
+// Discover can warn the operator instead of silently degrading.
+type MultiCTSource struct {
+	Sources []CTSource
+	errs    map[string]error
+}
+
+// NewMultiCTSource builds the production CT channel: crt.sh plus certspotter,
+// each over a bounded default client.
+func NewMultiCTSource() *MultiCTSource {
+	return &MultiCTSource{Sources: []CTSource{
+		NewCTLogSource(nil),
+		NewCertSpotterSource(nil),
+	}}
+}
+
+// Hosts queries every source concurrently and returns the union of their
+// hostnames. Sources run in parallel because a hung provider (crt.sh's 30 s
+// timeout is routine) must not serialize in front of a healthy one. The
+// error is non-nil only when EVERY source failed — a partial outage is a
+// degraded answer, not an absent one.
+func (m *MultiCTSource) Hosts(ctx context.Context, domain string) ([]string, error) {
+	type outcome struct {
+		idx   int
+		hosts []string
+		err   error
+	}
+	ch := make(chan outcome, len(m.Sources))
+	for i, src := range m.Sources {
+		go func(i int, src CTSource) {
+			hosts, err := src.Hosts(ctx, domain)
+			ch <- outcome{i, hosts, err}
+		}(i, src)
+	}
+
+	m.errs = map[string]error{}
+	seen := map[string]bool{}
+	var out []string
+	ok := 0
+	for range m.Sources {
+		o := <-ch
+		if o.err != nil {
+			m.errs[fmt.Sprintf("ct-source-%d", o.idx)] = o.err
+			continue
+		}
+		ok++
+		for _, h := range o.hosts {
+			if !seen[h] {
+				seen[h] = true
+				out = append(out, h)
+			}
+		}
+	}
+	if ok == 0 {
+		// Deterministic pick: the lowest-indexed source's error.
+		for i := range m.Sources {
+			if e, hit := m.errs[fmt.Sprintf("ct-source-%d", i)]; hit {
+				return nil, e
+			}
+		}
+		return nil, errors.New("ct: all sources failed")
+	}
+	return out, nil
+}
+
+// SourceErrors reports per-source failures for the Discover run that just
+// happened, so a degraded family is visible to the operator.
+func (m *MultiCTSource) SourceErrors() map[string]string {
+	out := map[string]string{}
+	for k, err := range m.errs {
+		out[k] = err.Error()
+	}
+	return out
 }
 
 // ctMaxBody bounds how much of a (potentially large) CT JSON answer we read.

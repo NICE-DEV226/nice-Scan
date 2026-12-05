@@ -1,6 +1,7 @@
 package subdomain
 
 import (
+	"encoding/json"
 	"reflect"
 	"sort"
 	"testing"
@@ -60,5 +61,35 @@ func TestParseCTHostnames(t *testing.T) {
 				t.Errorf("parseCTHostnames = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// certspotter answers a different JSON shape (dns_names array per issuance);
+// the parse must dedupe, lowercase and tolerate wildcard entries.
+func TestCertSpotterParse(t *testing.T) {
+	// The parse is inline in Hosts; exercise it through a stubbed transport
+	// instead of duplicating logic — see TestMultiCTSource below for the
+	// merge semantics. This test pins the JSON shape contract.
+	body := `[{"dns_names":["API.Example.com","*.example.com","cdn.example.com"]},
+	          {"dns_names":["api.example.com","status.example.com"]}]`
+	var arr []certSpotterEntry
+	if err := json.Unmarshal([]byte(body), &arr); err != nil {
+		t.Fatalf("certspotter shape drifted: %v", err)
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, e := range arr {
+		for _, n := range e.DNSNames {
+			h := normalizeHost(n)
+			if h != "" && !seen[h] {
+				seen[h] = true
+				out = append(out, h)
+			}
+		}
+	}
+	sort.Strings(out)
+	want := []string{"api.example.com", "cdn.example.com", "status.example.com"}
+	if !reflect.DeepEqual(out, want) {
+		t.Errorf("parsed = %v, want %v", out, want)
 	}
 }

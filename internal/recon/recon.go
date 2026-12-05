@@ -153,7 +153,7 @@ func (s *Service) Baseline(ctx context.Context, target string) (*Baseline, error
 func DiscoverSubdomains(ctx context.Context, domain string) (*subdomain.Result, error) {
 	return subdomain.Discover(ctx, domain, subdomain.Options{
 		Resolver: subdomain.NewDNSResolver(),
-		CT:       subdomain.NewCTLogSource(nil),
+		CT:       subdomain.NewMultiCTSource(),
 	})
 }
 
@@ -202,16 +202,30 @@ func SubdomainFindings(res *subdomain.Result) []types.Finding {
 		Type:        types.FindingSubdomain,
 		Name:        fmt.Sprintf("Subdomain recon: %d confirmed", len(res.Confirmed)),
 		Severity:    types.SeverityInfo,
-		Description: fmt.Sprintf("%d candidates checked, %d resolved, wildcard DNS: %s", res.Candidates, res.Resolved, wildcard),
+		Description: fmt.Sprintf("%d candidates checked, %d resolved, %d unconfirmed, wildcard DNS: %s", res.Candidates, res.Resolved, len(res.Unconfirmed), wildcard),
 		Confidence:  1.0, // a factual run summary, not a probabilistic claim
 		Metadata: map[string]string{
-			"domain":     res.Domain,
-			"candidates": strconv.Itoa(res.Candidates),
-			"resolved":   strconv.Itoa(res.Resolved),
-			"confirmed":  strconv.Itoa(len(res.Confirmed)),
-			"wildcard":   wildcard,
+			"domain":      res.Domain,
+			"candidates":  strconv.Itoa(res.Candidates),
+			"resolved":    strconv.Itoa(res.Resolved),
+			"confirmed":   strconv.Itoa(len(res.Confirmed)),
+			"unconfirmed": strconv.Itoa(len(res.Unconfirmed)),
+			"wildcard":    wildcard,
 		},
 	})
+
+	// A degraded source set must be visible in the report itself: without
+	// this, "0 confirmed" caused by a dead CT API reads as a clean answer.
+	for _, w := range res.Warnings {
+		findings = append(findings, types.Finding{
+			Type:        types.FindingSubdomain,
+			Name:        "Subdomain recon degraded: " + w,
+			Severity:    types.SeverityLow,
+			Description: "A discovery source failed; corroboration ran on a partial evidence set — confirmed names may be undercounted",
+			Confidence:  1.0,
+			Metadata:    map[string]string{"warning": w},
+		})
+	}
 
 	for _, rec := range res.Confirmed {
 		srcs := make([]string, 0, len(rec.Sources))

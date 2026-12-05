@@ -103,10 +103,15 @@ type Result struct {
 	Wildcard bool `json:"wildcard"`
 	// Stats give the operator the honest denominator: how much was looked at
 	// versus how much cleared the bar.
-	Candidates   int      `json:"candidates"`
-	Resolved     int      `json:"resolved"`
-	Confirmed    []Record `json:"confirmed"`
-	Unconfirmed  []Record `json:"unconfirmed,omitempty"` // single-source / wildcard-only names, kept for context
+	Candidates  int      `json:"candidates"`
+	Resolved    int      `json:"resolved"`
+	Confirmed   []Record `json:"confirmed"`
+	Unconfirmed []Record `json:"unconfirmed,omitempty"` // single-source / wildcard-only names, kept for context
+	// Warnings lists degraded-source notices (a CT API down, a partial
+	// outage). A run with warnings still produces results — but the operator
+	// must see that corroboration ran on less than the full evidence set,
+	// or "0 confirmed" reads as a clean answer when it is not.
+	Warnings     []string `json:"warnings,omitempty"`
 	wildcardAddr []string
 }
 
@@ -152,8 +157,8 @@ func Discover(ctx context.Context, domain string, opts Options) (*Result, error)
 	}
 
 	// 2. Seed the candidate set from the CT channel. A CT failure is not fatal:
-	//    we can still report on the brute side, and the operator is told the
-	//    corroboration is degraded.
+	//    we can still report on the brute side — but it is REPORTED, because
+	//    "0 confirmed" caused by a dead log API is a lie of omission.
 	ctSet := map[string]bool{}
 	if hosts, cerr := opts.CT.Hosts(ctx, domain); cerr == nil {
 		for _, h := range hosts {
@@ -162,7 +167,19 @@ func Discover(ctx context.Context, domain string, opts Options) (*Result, error)
 				ctSet[h] = true
 			}
 		}
+	} else {
+		res.Warnings = append(res.Warnings, "ct: "+cerr.Error())
 	}
+	// A composite CT source can fail partially: some providers answered, one
+	// did not. Those per-source errors belong in Warnings too.
+	if er, ok := opts.CT.(interface {
+		SourceErrors() map[string]string
+	}); ok {
+		for name, e := range er.SourceErrors() {
+			res.Warnings = append(res.Warnings, name+": "+e)
+		}
+	}
+	sort.Strings(res.Warnings)
 
 	// 3. Merge the brute candidates with the CT candidates.
 	cand := map[string]bool{}

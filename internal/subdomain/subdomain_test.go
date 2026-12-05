@@ -3,6 +3,8 @@ package subdomain
 import (
 	"context"
 	"errors"
+	"reflect"
+	"sort"
 	"testing"
 )
 
@@ -225,4 +227,62 @@ func TestAllAddrsIn(t *testing.T) {
 	if allAddrsIn([]string{"1.2.3.4"}, nil) {
 		t.Error("empty set cannot contain anything")
 	}
+}
+
+// A composite CT source that loses one provider must still answer with the
+// survivor's names AND surface the dead provider — the old single-source
+// design turned a crt.sh outage into a silent "0 confirmed".
+func TestMultiCTSourcePartialFailure(t *testing.T) {
+	good := fakeCT{hosts: []string{"a.example.com", "b.example.com"}}
+	bad := fakeCT{err: errors.New("ct: 502 Bad Gateway")}
+	m := &MultiCTSource{Sources: []CTSource{bad, good}}
+
+	hosts, err := m.Hosts(context.Background(), "example.com")
+	if err != nil {
+		t.Fatalf("partial failure must not error: %v", err)
+	}
+	sort.Strings(hosts)
+	if !reflect.DeepEqual(hosts, []string{"a.example.com", "b.example.com"}) {
+		t.Errorf("hosts = %v", hosts)
+	}
+	if len(m.SourceErrors()) != 1 {
+		t.Errorf("SourceErrors = %v, want 1 entry", m.SourceErrors())
+	}
+}
+
+func TestMultiCTSourceTotalFailure(t *testing.T) {
+	m := &MultiCTSource{Sources: []CTSource{
+		fakeCT{err: errors.New("e1")}, fakeCT{err: errors.New("e2")},
+	}}
+	if _, err := m.Hosts(context.Background(), "example.com"); err == nil {
+		t.Error("all sources down must return an error")
+	}
+}
+
+// Discover must carry degraded-source notices into Result.Warnings — that is
+// what turns a silent undercount into a reported one.
+func TestDiscoverSurfacesSourceWarnings(t *testing.T) {
+	res := fakeResolver{table: map[string][]string{}}
+	ct := &warnCT{err: errors.New("ct: down")}
+
+	got, err := Discover(context.Background(), "example.com", Options{
+		Resolver:       res,
+		CT:             ct,
+		Labels:         []string{"www"},
+		WildcardProbes: -1,
+	})
+	if err != nil {
+		t.Fatalf("Discover: %v", err)
+	}
+	if len(got.Warnings) == 0 {
+		t.Fatal("CT failure must produce a Warnings entry")
+	}
+}
+
+// warnCT reports a source error AND per-source errors, like MultiCTSource.
+type warnCT struct{ err error }
+
+func (w *warnCT) Hosts(_ context.Context, _ string) ([]string, error) { return nil, w.err }
+func (w *warnCT) SourceErrors() map[string]string {
+	return map[string]string{"ct-source-0": w.err.Error()}
 }
