@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/NICE-DEV226/nice-Scan/internal/transport"
 	"github.com/miekg/dns"
 )
 
@@ -52,7 +53,8 @@ func (s *AXFRSource) Hosts(ctx context.Context, domain string) ([]string, error)
 
 	var errs []string
 	for _, ns := range nss {
-		hosts, err := axfrZone(ctx, strings.TrimSuffix(ns.Host, ".")+":53", domain)
+		nsHost := strings.TrimSuffix(ns.Host, ".")
+		hosts, err := axfrZone(ctx, r, nsHost, domain)
 		if err != nil {
 			errs = append(errs, fmt.Sprintf("%s: %v", ns.Host, err))
 			continue
@@ -67,17 +69,46 @@ func (s *AXFRSource) Hosts(ctx context.Context, domain string) ([]string, error)
 	return nil, fmt.Errorf("axfr: %s", strings.Join(errs, "; "))
 }
 
-// axfrZone runs one AXFR exchange against server and returns the owner
-// names found in the transferred zone.
-func axfrZone(ctx context.Context, server, domain string) ([]string, error) {
+// axfrZone runs one AXFR exchange against a name server and returns the
+// owner names found in the transferred zone.
+//
+// The NS hostname is resolved and every answer is vetted with the same
+// IPBlocked predicate the HTTP transport's dial guard uses BEFORE any
+// packet is sent: miekg/dns would otherwise resolve-and-dial the name
+// itself, and a zone whose NS record points at loopback, RFC1918 or
+// link-local space (169.254.169.254 included) would turn the probe into
+// an SSRF the operator never aimed. Only a vetted literal is dialled.
+func axfrZone(ctx context.Context, r *net.Resolver, nsHost, domain string) ([]string, error) {
+	ips, err := r.LookupIPAddr(ctx, nsHost)
+	if err != nil {
+		return nil, fmt.Errorf("resolve NS: %w", err)
+	}
+	var dialAddr string
+	var blocked []string
+	for _, ia := range ips {
+		if transport.IPBlocked(ia.IP) {
+			blocked = append(blocked, ia.IP.String())
+			continue
+		}
+		dialAddr = net.JoinHostPort(ia.IP.String(), "53")
+		break
+	}
+	if dialAddr == "" {
+		return nil, fmt.Errorf("NS resolves only to blocked addresses: %s", strings.Join(blocked, ", "))
+	}
+
+	conn, err := dns.DialTimeout("tcp", dialAddr, 5*time.Second)
+	if err != nil {
+		return nil, err
+	}
 	m := new(dns.Msg)
 	m.SetAxfr(dns.Fqdn(domain))
 	t := &dns.Transfer{
-		DialTimeout:  5 * time.Second,
+		Conn:         conn,
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 5 * time.Second,
 	}
-	env, err := t.In(m, server)
+	env, err := t.In(m, nsHost+":53")
 	if err != nil {
 		return nil, err
 	}

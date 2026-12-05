@@ -46,8 +46,8 @@ func mustCIDRs(nets []string) []*net.IPNet {
 	return out
 }
 
-// ipBlocked reports whether an address is not a globally routable destination.
-func ipBlocked(ip net.IP) bool {
+// IPBlocked reports whether an address is not a globally routable destination.
+func IPBlocked(ip net.IP) bool {
 	if ip == nil {
 		return false
 	}
@@ -189,7 +189,7 @@ func routeAddresses(host, port string, ips []net.IPAddr) ([]string, error) {
 	dialable := make([]string, 0, len(ips))
 	blocked := make([]string, 0, len(ips))
 	for _, ia := range ips {
-		if ipBlocked(ia.IP) {
+		if IPBlocked(ia.IP) {
 			blocked = append(blocked, ia.IP.String())
 			continue
 		}
@@ -266,7 +266,7 @@ func (c *Client) ProbeHost(ctx context.Context, host string) ([]net.IP, error) {
 	out := make([]net.IP, 0, len(ips))
 	var blocked []string
 	for _, ia := range ips {
-		if !allowPrivate && ipBlocked(ia.IP) {
+		if !allowPrivate && IPBlocked(ia.IP) {
 			blocked = append(blocked, ia.IP.String())
 			continue
 		}

@@ -283,8 +283,8 @@ func TestIPBlocked(t *testing.T) {
 		if ip == nil {
 			t.Fatalf("bad test IP %q", tc.ip)
 		}
-		if got := ipBlocked(ip); got != tc.want {
-			t.Errorf("ipBlocked(%s) = %v, want %v", tc.ip, got, tc.want)
+		if got := IPBlocked(ip); got != tc.want {
+			t.Errorf("IPBlocked(%s) = %v, want %v", tc.ip, got, tc.want)
 		}
 	}
 }
