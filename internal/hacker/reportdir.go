@@ -92,6 +92,15 @@ func (rd *ReportDir) save(subdir, name string, data []byte) string {
 	rd.mu.Lock()
 	defer rd.mu.Unlock()
 
+	// subdir is a literal at every call site today; refuse anything that
+	// could escape anyway — a future caller passing remote-controlled
+	// input must not turn artifact writes into arbitrary file writes.
+	if path.IsAbs(subdir) || strings.Contains(subdir, "..") ||
+		strings.ContainsAny(subdir, `/\\`) {
+		slog.Warn("reportdir: refusing suspicious subdir", "subdir", subdir)
+		return ""
+	}
+
 	// Defense in depth: the sanitized name must never escape the subdir.
 	if path.IsAbs(name) || strings.Contains(name, "..") {
 		slog.Warn("reportdir: refusing suspicious filename", "name", name)
