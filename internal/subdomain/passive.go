@@ -165,5 +165,8 @@ func DefaultPassiveSources() []CTSource {
 		&AlienVaultSource{},
 		&URLScanSource{},
 		&AnubisSource{},
+		// Zone transfer first: when an NS misconfiguration answers AXFR it
+		// returns the whole zone — strictly more recall than any index.
+		&AXFRSource{},
 	}
 }
