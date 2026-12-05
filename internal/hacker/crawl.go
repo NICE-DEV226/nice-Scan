@@ -35,6 +35,19 @@ func (a *CrawlAction) Execute(ctx context.Context, target string, kb *Knowledge,
 	depth := map[string]int{baseURL: 0}
 	maxDepth := 2
 
+	// Katana-style seeds: robots.txt Disallow/Allow paths and sitemap.xml
+	// <loc> entries are endpoint goldmines that link-following never
+	// reaches — admin panels and API routes are exactly what site owners
+	// put there. Two GETs buy dozens of real URLs before BFS starts.
+	for _, seed := range fetchCrawlSeeds(ctx, client, baseURL) {
+		if !visited[seed] {
+			visited[seed] = true
+			depth[seed] = 0
+			queue = append(queue, seed)
+			kb.SetParentURL(seed, baseURL)
+		}
+	}
+
 	var findings []Finding
 
 	// Per-page INFO observations ("JavaScript files discovered", "Large page
@@ -223,6 +236,116 @@ func (a *CrawlAction) Execute(ctx context.Context, target string, kb *Knowledge,
 type CrawlResult struct {
 	Pages    int
 	Findings []Finding
+}
+
+// crawlSeedCap bounds how many robots/sitemap URLs enter the queue — the
+// page budget is 30, so a sitemap advertising 5 000 URLs must not flood it.
+const crawlSeedCap = 40
+
+// crawlSeedStaticExt are extensions a seed URL pointing at is never a page
+// worth crawling — skip them so the budget goes to real endpoints.
+var crawlSeedStaticExt = []string{
+	".css", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".webp",
+	".woff", ".woff2", ".ttf", ".eot", ".mp4", ".mp3", ".pdf", ".zip",
+}
+
+// fetchCrawlSeeds fetches robots.txt and sitemap.xml and returns in-scope
+// URLs discovered there. Failures are silent — these files are optional.
+func fetchCrawlSeeds(ctx context.Context, client *transport.Client, baseURL string) []string {
+	var seeds []string
+	seen := map[string]bool{}
+	add := func(u string) {
+		if u == "" || seen[u] || len(seeds) >= crawlSeedCap {
+			return
+		}
+		// Sitemap <loc> entries are absolute URLs and may point off-domain
+		// (CDNs, partner sites) — scope is enforced before enqueue.
+		if !sameHostStrict(u, baseURL) {
+			return
+		}
+		low := strings.ToLower(u)
+		for _, ext := range crawlSeedStaticExt {
+			if strings.HasSuffix(low, ext) {
+				return
+			}
+		}
+		seen[u] = true
+		seeds = append(seeds, u)
+	}
+
+	for _, p := range []string{"/robots.txt", "/sitemap.xml"} {
+		resp, err := client.Do(ctx, &types.Request{
+			Method: "GET",
+			URL:    strings.TrimRight(baseURL, "/") + p,
+		})
+		if err != nil || resp.StatusCode != 200 {
+			continue
+		}
+		body := string(resp.Body)
+		if p == "/robots.txt" {
+			for _, u := range robotsDisallowPaths(body) {
+				add(resolveURL(u, baseURL+"/"))
+			}
+		} else {
+			for _, u := range sitemapLocs(body) {
+				add(u)
+			}
+		}
+	}
+	return seeds
+}
+
+// robotsDisallowPaths extracts path values from Disallow:/Allow: directives.
+// Wildcards and empty values are skipped — they name patterns, not pages.
+func robotsDisallowPaths(body string) []string {
+	var paths []string
+	seen := map[string]bool{}
+	for _, line := range strings.Split(body, "\n") {
+		line = strings.TrimSpace(line)
+		low := strings.ToLower(line)
+		var p string
+		switch {
+		case strings.HasPrefix(low, "disallow:"):
+			p = strings.TrimSpace(line[len("disallow:"):])
+		case strings.HasPrefix(low, "allow:"):
+			p = strings.TrimSpace(line[len("allow:"):])
+		default:
+			continue
+		}
+		if p == "" || p == "/" || strings.Contains(p, "*") || seen[p] {
+			continue
+		}
+		seen[p] = true
+		paths = append(paths, p)
+	}
+	return paths
+}
+
+// sitemapLocs extracts <loc>URL</loc> entries from sitemap XML. A plain
+// substring scan is deliberate: sitemaps carry namespaces that break naive
+// struct decoding, and we only need the URLs.
+func sitemapLocs(body string) []string {
+	var urls []string
+	seen := map[string]bool{}
+	rest := body
+	for {
+		start := strings.Index(rest, "<loc>")
+		if start < 0 {
+			break
+		}
+		rest = rest[start+len("<loc>"):]
+		end := strings.Index(rest, "</loc>")
+		if end < 0 {
+			break
+		}
+		u := strings.TrimSpace(rest[:end])
+		rest = rest[end+len("</loc>"):]
+		if u != "" && !seen[u] {
+			seen[u] = true
+			urls = append(urls, u)
+		}
+	}
+	return urls
 }
 
 func extractLinks(body string) []string {
