@@ -33,7 +33,9 @@ func SetTabTitle(title string) {
 	if !term.IsTerminal(os.Stdout.Fd()) {
 		return
 	}
-	fmt.Print("\x1b]0;" + title + " \x07")
+	// OSC 0 (icon+title) and OSC 2 (window title) cover the terminals that
+	// honor only one of them; both are idempotent where both are supported.
+	fmt.Print("\x1b]0;" + title + "\x07\x1b]2;" + title + "\x07")
 }
 
 func SetTab() {
