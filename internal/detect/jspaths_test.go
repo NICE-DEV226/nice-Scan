@@ -62,3 +62,41 @@ func TestExtractJSPathsDedupAndCap(t *testing.T) {
 		seen[p] = true
 	}
 }
+
+func TestExtractJSAPIUsageConcat(t *testing.T) {
+	// settings.js pattern: fetch("/api/dash/"+e) with R("get-settings") call sites.
+	body := `async function R(e,t){let s=new AbortController;try{let n=await fetch("/api/dash/"+e,{method:"POST",body:JSON.stringify(t)}),a=await n.json();return{ok:n.ok}}catch(e){}}
+		R("get-settings",{});R("send-otp",{});R("verify-otp",{});R("save-settings",{});R("logout",{});`
+	u := ExtractJSAPIUsage(body)
+	want := []string{"/api/dash/get-settings", "/api/dash/send-otp", "/api/dash/verify-otp", "/api/dash/save-settings", "/api/dash/logout"}
+	for _, w := range want {
+		found := false
+		for _, ep := range u.Endpoints {
+			if ep == w {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("missing concat endpoint %q (got %v)", w, u.Endpoints)
+		}
+	}
+}
+
+func TestExtractJSAPIUsageRPC(t *testing.T) {
+	// admin.js pattern: fetch("/api/admin",{action:e}) with eF("overview") call sites.
+	body := `async function eF(e){let a=await fetch("/api/admin",{method:"POST",body:JSON.stringify({password:g,action:e})});return await a.json()}
+		eF("overview",{});eF("coins",{});eF("apikeys",{});eF("gold-adjust",{});`
+	u := ExtractJSAPIUsage(body)
+	acts := u.RPC["/api/admin"]
+	for _, w := range []string{"overview", "coins", "apikeys", "gold-adjust"} {
+		found := false
+		for _, a := range acts {
+			if a == w {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("missing rpc action %q (got %v)", w, acts)
+		}
+	}
+}

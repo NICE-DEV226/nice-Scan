@@ -2,6 +2,7 @@ package detect
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -57,4 +58,158 @@ func ExtractJSPaths(body string) []string {
 		}
 	}
 	return out
+}
+
+// ── RPC/concat API usage ──────────────────────────────────────────────
+//
+// Minified SPAs hide their real API surface behind helper functions:
+//   fetch("/api/dash/" + action)          → path-segment concat
+//   fetch("/api/admin", {action: action}) → RPC method names
+// Neither yields a concrete "/api/dash/get-settings" literal, so
+// ExtractJSPaths sees only the dead "/api/dash/" prefix. ExtractJSAPIUsage
+// resolves the helper's call sites and reconstructs both surfaces.
+
+const (
+	jsHelperMax  = 30
+	jsActionMax  = 100
+	jsHelperSpan = 12000 // bytes scanned per helper body — helpers are small
+)
+
+var (
+	// function NAME( / async function NAME( declarations.
+	rxJSFunc = regexp.MustCompile(`(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(`)
+	// A quoted path literal used as a fetch base, optionally concatenated.
+	rxJSBaseLit = regexp.MustCompile("[\"'`](/[^\"'`]{1,160})[\"'`]\\s*\\+?")
+	// {action: X} / action:X inside a request body marks RPC style.
+	rxJSActionKey = regexp.MustCompile(`\baction\s*:`)
+	// First string argument at a call site: NAME("literal"
+	rxJSCallArg = func(name string) *regexp.Regexp {
+		return regexp.MustCompile("\\b" + regexp.QuoteMeta(name) + "\\(\\s*[\"'`]([^\"'`]{1,80})[\"'`]")
+	}
+	// A plausible action/segment word — no spaces, no path separators.
+	rxJSActionWord = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.\-]{0,60}$`)
+)
+
+// JSAPIUsage is the API surface reconstructed from helper call sites.
+type JSAPIUsage struct {
+	// Endpoints are concrete paths recovered from concat-style helpers
+	// ("/api/dash/" + "get-settings" → "/api/dash/get-settings").
+	Endpoints []string
+	// RPC maps a base path to the action names its helper is called with
+	// ({action: e} bodies) — method names, not URL paths.
+	RPC map[string][]string
+}
+
+// ExtractJSAPIUsage finds fetch-helper functions whose bodies reference
+// an /api/-style literal, then resolves their first-string-argument call
+// sites. Pure and bounded: helpers and actions are capped, and a helper
+// body is only scanned within jsHelperSpan bytes of its declaration.
+func ExtractJSAPIUsage(body string) JSAPIUsage {
+	var usage JSAPIUsage
+	usage.RPC = map[string][]string{}
+
+	helpers := 0
+	for _, m := range rxJSFunc.FindAllStringSubmatchIndex(body, -1) {
+		if helpers >= jsHelperMax {
+			break
+		}
+		name := body[m[2]:m[3]]
+		// Skip the parameter list (paren-matched — destructured defaults
+		// carry braces), then take the '{' that opens the function body.
+		start := m[1]
+		paren := 1
+		i := start
+		for ; i < len(body) && paren > 0; i++ {
+			switch body[i] {
+			case '(':
+				paren++
+			case ')':
+				paren--
+			}
+		}
+		brace := strings.IndexByte(body[i:min(i+jsHelperSpan, len(body))], '{')
+		if brace < 0 {
+			continue
+		}
+		bodyStart := i + brace
+		end := matchBrace(body, bodyStart)
+		if end <= bodyStart {
+			continue
+		}
+		fnBody := body[bodyStart:end]
+		if !strings.Contains(fnBody, "fetch(") {
+			continue
+		}
+		// First quoted path literal inside the helper is the API base.
+		base := ""
+		concat := false
+		if bm := rxJSBaseLit.FindStringSubmatch(fnBody); bm != nil {
+			base = bm[1]
+			for _, q := range []string{`"` + base + `"`, `'` + base + `'`, "`" + base + "`"} {
+				if i := strings.Index(fnBody, q); i >= 0 {
+					after := i + len(q)
+					for after < len(fnBody) && (fnBody[after] == ' ' || fnBody[after] == '\t' || fnBody[after] == '\n') {
+						after++
+					}
+					if (after < len(fnBody) && fnBody[after] == '+') ||
+						(i > 0 && fnBody[i-1] == '+') {
+						concat = true
+					}
+					break
+				}
+			}
+		}
+		if base == "" || !strings.HasPrefix(base, "/") {
+			continue
+		}
+		helpers++
+
+		// Call sites: NAME("literal"
+		for _, cm := range rxJSCallArg(name).FindAllStringSubmatch(body, -1) {
+			word := cm[1]
+			if !rxJSActionWord.MatchString(word) || strings.HasPrefix(word, "/") {
+				continue
+			}
+			if concat {
+				ep := strings.TrimSuffix(base, "/") + "/" + word
+				if len(usage.Endpoints) < JSPathMax && !slices.Contains(usage.Endpoints, ep) {
+					usage.Endpoints = append(usage.Endpoints, ep)
+				}
+			} else if rxJSActionKey.MatchString(fnBody) {
+				acts := usage.RPC[base]
+				if len(acts) < jsActionMax && !slices.Contains(acts, word) {
+					usage.RPC[base] = append(acts, word)
+				}
+			}
+		}
+	}
+	return usage
+}
+
+// matchBrace returns the index just past the '}' balancing the '{' at
+// body[start]. Quoted strings are skipped so braces inside literals do
+// not skew the count. Unbalanced input returns -1.
+func matchBrace(body string, start int) int {
+	depth := 0
+	for i := start; i < len(body); i++ {
+		switch body[i] {
+		case '"', '\'':
+			q := body[i]
+			i++
+			for i < len(body) && body[i] != q {
+				if body[i] == '\\' {
+					i++
+				}
+				i++
+			}
+		case '{':
+			depth++
+		case '}':
+			depth--
+			if depth == 0 {
+				return i + 1
+			}
+		}
+	}
+	return -1
 }

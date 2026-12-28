@@ -430,6 +430,36 @@ func (a *JSSecretsAction) Execute(ctx context.Context, target string, kb *Knowle
 			kb.AddEndpoint(Endpoint{Path: ep, Method: "GET"})
 		}
 
+		// Helper-wrapped API surface: fetch("/api/x/"+action) and
+		// fetch("/api/x",{action:e}) declare their routes through call
+		// sites, not literals. Concat segments become probeable
+		// endpoints; RPC action names are reported as recon surface —
+		// they are authorization-test input, not findings yet.
+		if usage := detect.ExtractJSAPIUsage(string(body)); len(usage.Endpoints) > 0 || len(usage.RPC) > 0 {
+			for _, ep := range usage.Endpoints {
+				if abs := resolveAgainstTarget(target, ep); abs != "" {
+					kb.AddEndpoint(Endpoint{Path: abs, Method: "GET"})
+				}
+			}
+			for base, acts := range usage.RPC {
+				if abs := resolveAgainstTarget(target, base); abs != "" {
+					kb.AddEndpoint(Endpoint{Path: abs, Method: "POST"})
+					shown := acts
+					if len(shown) > 20 {
+						shown = shown[:20]
+					}
+					findings = append(findings, Finding{
+						Type:        "js_rpc_surface",
+						Name:        fmt.Sprintf("RPC interface on %s — %d actions", types.Sanitize(base), len(acts)),
+						Severity:    "info",
+						Description: fmt.Sprintf("The bundle's API helper is called with %d distinct action names against %s. Each action is a separate authorization boundary worth probing.", len(acts), types.Sanitize(base)),
+						Evidence:    fmt.Sprintf("%s in %s", strings.Join(shown, ", "), types.Sanitize(asset)),
+						Confidence:  0,
+					})
+				}
+			}
+		}
+
 		for _, hit := range scanSecrets(string(body)) {
 			if seenLiteral[hit.Literal] {
 				continue
