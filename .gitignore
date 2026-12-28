@@ -29,6 +29,7 @@ Desktop.ini
 
 # Go
 vendor/
+!internal/ui/static/vendor/
 go.work
 
 # Test
