@@ -122,13 +122,22 @@ body { background: var(--bg-deep); color: var(--ink); font: 14px/1.55 var(--font
 .kpi.k-critical .num, .kpi.k-high .num, .kpi.k-medium .num, .kpi.k-low .num { color: var(--ink); }
 .kpi.k-run .num { color: var(--aiki-80); }
 
-/* ── content grid ───────────────────────────────────────── */
+/* ── content grid — nav switches which panel owns the wide column ── */
 .content { flex: 1; min-height: 0; overflow-y: auto; align-content: start;
-  display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 18px; padding: 18px 26px 24px; scroll-behavior: smooth; }
-.content > section, .content > .side { scroll-margin-top: 8px; }
-.side { display: flex; flex-direction: column; gap: 18px; min-height: 0; align-self: start; position: sticky; top: 0; max-height: calc(100vh - 190px); overflow-y: auto; }
+  display: grid; gap: 18px; padding: 18px 26px 24px; scroll-behavior: smooth; }
+.content.view-findings { grid-template-columns: minmax(0, 1fr) 330px; grid-template-rows: repeat(4, minmax(0, auto));
+  grid-template-areas: "main now" "main feed" "main dec" "main cov"; }
+.content.view-activity { grid-template-columns: minmax(0, 1fr) 330px; grid-template-rows: repeat(3, minmax(0, auto));
+  grid-template-areas: "feed now" "feed dec" "feed cov"; }
+.content.view-decisions { grid-template-columns: minmax(0, 1fr) 330px; grid-template-rows: repeat(3, minmax(0, auto));
+  grid-template-areas: "dec now" "dec feed" "dec cov"; }
+.content.view-coverage { grid-template-columns: minmax(0, 1fr) 330px; grid-template-rows: repeat(3, minmax(0, auto));
+  grid-template-areas: "cov now" "cov feed" "cov dec"; }
+#findings { grid-area: main; } #nowrun { grid-area: now; } #activity { grid-area: feed; }
+#decisions { grid-area: dec; } #coverage { grid-area: cov; }
+.side { display: contents; }
 @media (max-width: 1020px) {
-  .content { grid-template-columns: 1fr; }
+  .content { display: flex; flex-direction: column; }
   .sidebar { display: none; }
   .kpis { grid-template-columns: repeat(3, 1fr); }
 }
@@ -195,7 +204,8 @@ tbody tr.sel { background: rgba(101,81,243,.1); box-shadow: inset 3px 0 0 var(--
 .now-run .det { font-size: 11.5px; color: var(--ink-4); margin-top: 1px; }
 .now-idle { color: var(--ink-4); font-size: 12.5px; padding: 15px 20px; }
 
-#feed { padding: 9px 20px 15px; display: flex; flex-direction: column; gap: 8px; }
+#feed { flex: 1; min-height: 0; max-height: 520px; overflow-y: auto; padding: 9px 20px 15px;
+  display: flex; flex-direction: column; gap: 8px; }
 @keyframes slidein { from { opacity: 0; transform: translateY(-5px); } }
 .feed-item b { font-weight: 700; }
 .feed-item { font-size: 12px; color: var(--ink-3); padding: 9px 13px; border-radius: var(--r-sm);
@@ -219,7 +229,10 @@ tbody tr.sel { background: rgba(101,81,243,.1); box-shadow: inset 3px 0 0 var(--
 .dec-item .who { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dec-item .meta { font-size: 10px; color: var(--ink-4); font-family: var(--mono); white-space: nowrap; }
 
-.cov-list { padding: 12px 20px 18px; display: flex; flex-direction: column; gap: 14px; }
+#decisions .card-body { max-height: 240px; }
+.view-decisions #decisions .card-body { max-height: none; }
+.view-activity #feed { max-height: 620px; }
+.cov-list { flex: 1; padding: 12px 20px 18px; display: flex; flex-direction: column; gap: 14px; }
 .cov-row .top { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px; }
 .cov-row .top .l { color: var(--ink-3); } .cov-row .top .v { font-family: var(--mono); font-weight: 600; }
 .cov-row .bar { height: 5px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
@@ -280,10 +293,10 @@ tbody tr.sel { background: rgba(101,81,243,.1); box-shadow: inset 3px 0 0 var(--
   </div>
 
   <div class="nav-section">Engagement</div>
-  <button class="nav-item active" @click="scrollTo('findings', $event)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="m2 12 10 5 10-5"/><path d="m2 17 10 5 10-5"/></svg></span>Findings</button>
-  <button class="nav-item" @click="scrollTo('activity', $event)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>Activity</button>
-  <button class="nav-item" @click="scrollTo('decisions', $event)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="12" r="2.5"/><path d="M8.5 7.5 15.5 11M8.5 16.5 15.5 13"/></svg></span>Decisions</button>
-  <button class="nav-item" @click="scrollTo('coverage', $event)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>Coverage</button>
+  <button class="nav-item active" @click="setView('findings', $event)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="m2 12 10 5 10-5"/><path d="m2 17 10 5 10-5"/></svg></span>Findings</button>
+  <button class="nav-item" @click="setView('activity', $event)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>Activity</button>
+  <button class="nav-item" @click="setView('decisions', $event)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="12" r="2.5"/><path d="M8.5 7.5 15.5 11M8.5 16.5 15.5 13"/></svg></span>Decisions</button>
+  <button class="nav-item" @click="setView('coverage', $event)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>Coverage</button>
 
   <div class="nav-section">Target</div>
   <div class="target-card">
@@ -313,8 +326,8 @@ tbody tr.sel { background: rgba(101,81,243,.1); box-shadow: inset 3px 0 0 var(--
     <div class="kpi k-total"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19V9M10 19V5M16 19v-8M22 19H2"/></svg></div><div><div class="num" x-text="findings.length">0</div><div class="lbl">Findings</div></div></div>
   </div>
 
-  <div class="content">
-    <section class="card" id="findings">
+  <div class="content" :class="'view-' + view">
+    <section class="card" id="findings" x-show="view === 'findings'">
       <div class="card-head"><h2>Findings</h2><span class="count" x-text="visibleFindings.length + ' shown'"></span></div>
       <div class="toolbar">
         <template x-for="s in severities" :key="s">
@@ -358,7 +371,7 @@ tbody tr.sel { background: rgba(101,81,243,.1); box-shadow: inset 3px 0 0 var(--
     </section>
 
     <div class="side">
-      <section class="card" id="activity">
+      <section class="card" id="nowrun">
         <div class="card-head"><h2>Now running</h2></div>
         <template x-if="current">
           <div class="now-run"><span class="pulse"></span><div><b x-text="current"></b><div class="det" x-text="currentDetail"></div></div></div>
@@ -366,8 +379,8 @@ tbody tr.sel { background: rgba(101,81,243,.1); box-shadow: inset 3px 0 0 var(--
         <template x-if="!current"><div class="now-idle">Idle — waiting for next dispatch</div></template>
       </section>
 
-      <section class="card">
-        <div class="card-head"><h2>Live activity</h2></div>
+      <section class="card" id="activity">
+        <div class="card-head"><h2>Live activity</h2><span class="count" x-text="feed.length"></span></div>
         <div id="feed">
           <template x-for="item in feed.slice(0, 50)" :key="item.id">
             <div class="feed-item" :class="item.cls" x-html="item.html"></div>
@@ -378,7 +391,7 @@ tbody tr.sel { background: rgba(101,81,243,.1); box-shadow: inset 3px 0 0 var(--
 
       <section class="card" id="decisions">
         <div class="card-head"><h2>Planner decisions</h2><span class="count" x-text="decisions.length"></span></div>
-        <div class="card-body" style="max-height:230px">
+        <div class="card-body">
           <template x-for="d in decisions.slice(0, 50)" :key="d._id">
             <div class="dec-item">
               <span class="v" :class="'v-' + d.Verdict" x-text="d.Verdict"></span>
@@ -450,6 +463,7 @@ function scanApp() {
     findings: [], decisions: [], feed: [], coverage: {}, current: '', currentDetail: '',
     filters: new Set(), query: '', sortKey: 'severity', sortDir: -1,
     selected: null, startedAt: Date.now(), elapsed: '0s', riskText: '—', impactText: '',
+    view: 'findings',
     severities: ['critical','high','medium','low','info'],
     _id: 0,
 
@@ -463,9 +477,8 @@ function scanApp() {
       setInterval(() => this.tick(), 1000);
     },
 
-    scrollTo(id, ev) {
-      const el = document.getElementById(id);
-      if (el) el.scrollIntoView({behavior: 'smooth', block: 'start'});
+    setView(v, ev) {
+      this.view = v;
       document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
       if (ev && ev.currentTarget) ev.currentTarget.classList.add('active');
     },
