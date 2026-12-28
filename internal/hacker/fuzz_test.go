@@ -136,3 +136,39 @@ func TestFuzzParameterNeedsResponseChange(t *testing.T) {
 		t.Fatalf("a parameter that changes the response must be reported: %+v", findings)
 	}
 }
+
+// A fuzzer-discovered HTML app (e.g. /admin behind a password gate) owns
+// script tags the crawler never saw — they must reach the JS pipeline.
+func TestFuzzQueuesScriptsFromDiscoveredHTML(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/admin":
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write([]byte(`<!doctype html><html><head><title>Admin</title></head><body><script src="/_next/static/chunks/app/admin/page-abc.js"></script></body></html>`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	client := transport.NewClient(transport.WithRetries(0), transport.WithTimeout(10*time.Second))
+	defer func() { _ = client.Close() }()
+
+	kb := NewKnowledge(srv.URL)
+	(&FuzzAction{}).Execute(context.Background(), srv.URL, kb, client)
+
+	var scripts []string
+	for _, s := range kb.GetJSScripts() {
+		scripts = append(scripts, s)
+	}
+	want := srv.URL + "/_next/static/chunks/app/admin/page-abc.js"
+	found := false
+	for _, s := range scripts {
+		if s == want {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("fuzzer-discovered page script not queued; got %v", scripts)
+	}
+}

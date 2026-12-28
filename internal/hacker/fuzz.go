@@ -227,6 +227,19 @@ func (a *FuzzAction) Execute(ctx context.Context, target string, kb *Knowledge, 
 			}
 			kb.AddEndpoint(ep)
 
+			// A fuzzer hit serving a real HTML app (e.g. /admin behind a
+			// password gate) owns script tags the BFS crawler never
+			// reached — queue them for the JS pipeline or the bundle's
+			// secrets and API surface stay invisible to the scan.
+			if resp.StatusCode >= 200 && resp.StatusCode < 300 &&
+				strings.Contains(strings.ToLower(resp.ContentType), "html") {
+				for _, ref := range extractJS(string(resp.Body)) {
+					if abs := resolveAgainstTarget(target, ref); abs != "" {
+						kb.AddJSScript(abs)
+					}
+				}
+			}
+
 			if isDirectoryListing(resp.Body) {
 				findings = append(findings, Finding{
 					Type:        "directory_listing",
