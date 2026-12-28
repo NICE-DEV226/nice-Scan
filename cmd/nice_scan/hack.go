@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
+	"runtime"
 
 	"github.com/NICE-DEV226/nice-Scan/internal/hacker"
 	"github.com/NICE-DEV226/nice-Scan/internal/hacker/agent"
@@ -135,10 +137,12 @@ func hackCmd() *cobra.Command {
 				svc.Brain().SetEventSink(uiSrv.Publish)
 				go func() { _ = uiSrv.Serve() }()
 				defer uiSrv.Close()
+				dashURL := "http://" + addr
+				openBrowser(dashURL)
 				if jsonOutput {
-					fmt.Fprintf(os.Stderr, "  dashboard: http://%s\n", addr)
+					fmt.Fprintf(os.Stderr, "  dashboard: %s\n", dashURL)
 				} else {
-					fmt.Println(output.MutedStyle.Render("  dashboard: ") + output.ValueStyle.Render("http://"+addr))
+					fmt.Println(output.MutedStyle.Render("  dashboard: ") + output.ValueStyle.Render(dashURL))
 				}
 			}
 
@@ -192,6 +196,27 @@ func hackCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&uiFlag, "ui", false,
 		"serve a live dashboard on 127.0.0.1 (findings, planner decisions, coverage over SSE)")
 	return cmd
+}
+
+// openBrowser launches the dashboard URL in the operator's browser.
+// Best-effort by design: a headless box, WSL without a browser or a
+// missing xdg-open must never fail a scan — the URL is always printed.
+func openBrowser(url string) {
+	var cmd string
+	var args []string
+	switch runtime.GOOS {
+	case "darwin":
+		cmd, args = "open", []string{url}
+	case "windows":
+		cmd, args = "rundll32", []string{"url.dll,FileProtocolHandler", url}
+	default:
+		cmd, args = "xdg-open", []string{url}
+	}
+	go func() {
+		c := exec.Command(cmd, args...)
+		c.Stdout, c.Stderr = io.Discard, io.Discard
+		_ = c.Run()
+	}()
 }
 
 // defaultHackActions is the registry every `hack` run loads. It is a
