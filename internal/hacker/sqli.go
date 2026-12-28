@@ -41,7 +41,10 @@ func (a *SQLiAction) Metadata() ActionMetadata {
 		// end-to-end against an injectable target), while the wire-valid
 		// detection code sat behind a gate no scheduled action opened.
 		Requires: []string{},
-		Provides: []string{"has_sqli_exploit"},
+		// Authenticated context changes which rows/params the probes can
+		// reach — one bounded second pass when a session lands.
+		Revisitable: true,
+		Provides:    []string{"has_sqli_exploit"},
 	}
 }
 

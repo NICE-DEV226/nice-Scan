@@ -2,14 +2,28 @@ package hacker
 
 import (
 	"sort"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
+
+// runState snapshots the evidence base an action ran against, so a later
+// dispatch can tell whether the ground moved: require-origin upgrades and
+// newly captured credentials/sessions are the two signals that justify a
+// revisit.
+type runState struct {
+	gradeSig string
+	creds    int
+	sessions int
+}
 
 type Planner struct {
 	mu          sync.Mutex
 	actions     []Action
 	done        map[string]bool
+	runs        map[string]int
+	lastRun     map[string]runState
 	destructive bool
 	trace       []Decision
 	finished    bool
@@ -24,6 +38,8 @@ func NewPlanner(actions ...Action) *Planner {
 	return &Planner{
 		actions: sorted,
 		done:    make(map[string]bool),
+		runs:    make(map[string]int),
+		lastRun: make(map[string]runState),
 	}
 }
 
@@ -140,6 +156,44 @@ func actionScore(meta ActionMetadata, states map[string]string) float64 {
 	return score
 }
 
+// gradeSignature fingerprints the origin grade of every require, sorted
+// for determinism. Origins only ever upgrade (AddCapability never
+// downgrades), so any signature change is new evidence — never noise.
+func gradeSignature(requires []string, states map[string]string) string {
+	if len(requires) == 0 {
+		return ""
+	}
+	names := append([]string(nil), requires...)
+	sort.Strings(names)
+	var b strings.Builder
+	for _, r := range names {
+		b.WriteString(r)
+		b.WriteByte('=')
+		b.WriteString(strconv.Itoa(originRank(states[r])))
+		b.WriteByte(';')
+	}
+	return b.String()
+}
+
+// revisitEligible reports whether a once-run action deserves its single
+// second pass: it must be Revisitable, non-destructive, have run exactly
+// once, and the evidence under it must have moved — a require's origin
+// upgraded or a credential/session arrived since. Anything less is the
+// same run replayed, which the dedupe ledger would only repeat.
+func (p *Planner) revisitEligible(meta ActionMetadata, states map[string]string, kb *Knowledge) bool {
+	if !meta.Revisitable || meta.Destructive || p.runs[meta.Name] != 1 {
+		return false
+	}
+	st, ok := p.lastRun[meta.Name]
+	if !ok {
+		return false
+	}
+	if st.gradeSig != gradeSignature(meta.Requires, states) {
+		return true
+	}
+	return len(kb.GetCredentials()) > st.creds || len(kb.GetSessions()) > st.sessions
+}
+
 func (p *Planner) NextAction(kb *Knowledge) Action {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -150,26 +204,34 @@ func (p *Planner) NextAction(kb *Knowledge) Action {
 	// Evidence-weighted selection: among runnable actions, dispatch the
 	// one whose requirements rest on the strongest proof. Ties keep the
 	// priority-sorted order (the slice is already sorted, strict > keeps
-	// the earliest).
+	// the earliest). A Revisitable action that already ran re-enters the
+	// pool only when revisitEligible says the evidence moved.
 	var best Action
 	bestScore := -1.0
+	bestRevisit := false
 	for _, a := range p.actions {
-		name := a.Metadata().Name
+		meta := a.Metadata()
+		name := meta.Name
+		revisiting := false
 		if p.done[name] {
+			if !p.revisitEligible(meta, states, kb) {
+				continue
+			}
+			revisiting = true
+		}
+
+		if meta.Destructive && !p.destructive {
 			continue
 		}
 
-		if a.Metadata().Destructive && !p.destructive {
+		if !ActionRequirementsMet(meta, capMap, verifiedCapMap) {
 			continue
 		}
 
-		if !ActionRequirementsMet(a.Metadata(), capMap, verifiedCapMap) {
-			continue
-		}
-
-		if score := actionScore(a.Metadata(), states); score > bestScore {
+		if score := actionScore(meta, states); score > bestScore {
 			bestScore = score
 			best = a
+			bestRevisit = revisiting
 		}
 	}
 	if best == nil {
@@ -178,6 +240,12 @@ func (p *Planner) NextAction(kb *Knowledge) Action {
 
 	meta := best.Metadata()
 	p.done[meta.Name] = true
+	p.runs[meta.Name]++
+	p.lastRun[meta.Name] = runState{
+		gradeSig: gradeSignature(meta.Requires, states),
+		creds:    len(kb.GetCredentials()),
+		sessions: len(kb.GetSessions()),
+	}
 	_, evidence := requireVerdicts(meta, states)
 	p.trace = append(p.trace, Decision{
 		Action:   meta.Name,
@@ -185,6 +253,7 @@ func (p *Planner) NextAction(kb *Knowledge) Action {
 		Score:    bestScore,
 		Evidence: evidence,
 		At:       time.Now(),
+		Revisit:  bestRevisit,
 	})
 	return best
 }
@@ -193,19 +262,20 @@ func (p *Planner) HasRemaining(kb *Knowledge) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	capMap, verifiedCapMap := mapsFromStates(capStates(kb))
+	states := capStates(kb)
+	capMap, verifiedCapMap := mapsFromStates(states)
 
 	for _, a := range p.actions {
-		name := a.Metadata().Name
-		if p.done[name] {
+		meta := a.Metadata()
+		if p.done[meta.Name] && !p.revisitEligible(meta, states, kb) {
 			continue
 		}
 
-		if a.Metadata().Destructive && !p.destructive {
+		if meta.Destructive && !p.destructive {
 			continue
 		}
 
-		if !ActionRequirementsMet(a.Metadata(), capMap, verifiedCapMap) {
+		if !ActionRequirementsMet(meta, capMap, verifiedCapMap) {
 			continue
 		}
 		return true

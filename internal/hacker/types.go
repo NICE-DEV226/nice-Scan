@@ -129,6 +129,13 @@ type ActionMetadata struct {
 	// run time — registration is not consent, and neither is a chain
 	// spawning them.
 	Destructive bool
+	// Revisitable marks a read-only action that accepts ONE second pass
+	// when the evidence under its feet changed: a require's origin grade
+	// upgraded (hint → observed → verified) or a credential/session was
+	// captured since its first run. This is the planner's backpropagation
+	// — new proof reopens a branch instead of freezing the first verdict.
+	// Destructive actions are never revisitable: consent covers one pass.
+	Revisitable bool
 }
 
 type ActionResult struct {
@@ -185,6 +192,10 @@ type Decision struct {
 	Missing  []string
 	Evidence map[string]string
 	At       time.Time
+	// Revisit marks a second dispatch of a Revisitable action after its
+	// evidence base changed — the trace distinguishes "ran again" from
+	// "ran once".
+	Revisit bool
 }
 
 // ActionMetric is the per-action cost of a run: wall time and findings

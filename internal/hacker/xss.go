@@ -32,7 +32,10 @@ func (a *XSSAction) Metadata() ActionMetadata {
 		// controlled text was the wiring defect that left this feature dead
 		// in orchestrated runs (it only ever fired by accident).
 		Requires: []string{},
-		Provides: []string{"has_xss_exploit"},
+		// A captured session or upgraded page evidence changes what the
+		// reflection probes see — worth exactly one second pass.
+		Revisitable: true,
+		Provides:    []string{"has_xss_exploit"},
 	}
 }
 

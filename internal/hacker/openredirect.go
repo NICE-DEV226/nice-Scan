@@ -28,6 +28,7 @@ func (a *OpenRedirectAction) Metadata() ActionMetadata {
 		Priority:    56,
 		Requires:    []string{"has_pages"},
 		Provides:    []string{"has_open_redirect"},
+		Revisitable: true,
 	}
 }
 

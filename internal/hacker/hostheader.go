@@ -31,6 +31,7 @@ func (a *HostHeaderAction) Metadata() ActionMetadata {
 		Priority:    55,
 		Requires:    []string{"has_pages"},
 		Provides:    []string{"has_host_header_reflection"},
+		Revisitable: true,
 	}
 }
 
