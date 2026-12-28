@@ -112,6 +112,9 @@ type Finding struct {
 	// one analyzer cannot silently promote a hand-written Confidence into a
 	// proof claimed for all the others.
 	Prov *Provenance `json:"prov,omitempty"`
+	// CVSS is stamped at report time by CVSSFor — nil means the finding's
+	// class has no honest vector, never a zero score.
+	CVSS *CVSSScore `json:"cvss,omitempty"`
 }
 
 // MergeFinding folds a repeat report of the same finding into the record

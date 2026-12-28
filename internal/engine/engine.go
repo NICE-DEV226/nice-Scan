@@ -534,6 +534,7 @@ func (s *Scanner) ScanStream(ctx context.Context, targets []string, events chan<
 
 	s.mu.Lock()
 	s.stats.Duration = time.Since(s.stats.StartTime)
+	allFindings = types.StampCVSS(allFindings)
 	s.stats.Findings = len(allFindings)
 	stats := s.stats
 	s.mu.Unlock()

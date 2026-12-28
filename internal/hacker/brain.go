@@ -404,7 +404,7 @@ func (b *Brain) buildReport(steps int) *Report {
 		Impact:             impact,
 		RiskScore:          riskScore,
 		AttackChains:       chains,
-		Findings:           b.kb.GetFindings(),
+		Findings:           types.StampCVSS(b.kb.GetFindings()),
 		Capabilities:       b.kb.GetCapabilities(),
 		Credentials:        b.kb.GetCredentials(),
 		Endpoints:          b.kb.GetEndpoints(),
@@ -499,6 +499,10 @@ func (b *Brain) renderFinding(f Finding) {
 		lipgloss.NewStyle().Foreground(severityColor(f.Severity)).Width(8).Render(label),
 		output.ValueStyle.Render(types.Sanitize(f.Name)),
 	)
+	if f.CVSS != nil {
+		b.println(output.MutedStyle.Padding(0, 0, 0, 10).Render(
+			fmt.Sprintf("CVSS %.1f  %s", f.CVSS.Score, f.CVSS.Vector)))
+	}
 	if f.Evidence != "" {
 		// Rune-safe truncation: evidence is remote unicode; byte slicing
 		// would emit a corrupted partial rune into the terminal.

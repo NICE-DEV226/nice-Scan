@@ -83,6 +83,7 @@ code { font-size: .92em; background: var(--accent-soft); padding: 0 4px; }
 .sev-medium { color: var(--sev-medium); }
 .sev-low { color: var(--sev-low); }
 .sev-info { color: var(--sev-info); }
+.cvss { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .copy {
   margin-left: auto; font-size: 10px; color: var(--accent);
   cursor: pointer; text-decoration: underline dotted; background: none;
@@ -234,10 +235,14 @@ code { font-size: .92em; background: var(--accent-soft); padding: 0 4px; }
 			// not merely escaped.
 			f = redactFinding(f)
 			sev := strings.ToLower(string(f.Severity))
+			cvss := ""
+			if f.CVSS != nil {
+				cvss = fmt.Sprintf(`<span class="cvss">CVSS %.1f</span>`, f.CVSS.Score)
+			}
 			fmt.Fprintf(&buf,
 				`    <div class="finding %s" data-severity="%s">
       <div class="f-head">
-        <span class="sev sev-%s">%s</span>
+        <span class="sev sev-%s">%s</span>%s
         <button class="copy" title="Copy evidence to clipboard" onclick="copyToClipboard(this)">Copy</button>
       </div>
       <div class="f-name">%s</div>
@@ -246,7 +251,7 @@ code { font-size: .92em; background: var(--accent-soft); padding: 0 4px; }
     </div>
 `,
 				sev, sev,
-				sev, string(f.Severity),
+				sev, string(f.Severity), cvss,
 				html.EscapeString(f.Name),
 				html.EscapeString(f.Description),
 				html.EscapeString(f.Evidence),
