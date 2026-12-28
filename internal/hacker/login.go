@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/NICE-DEV226/nice-Scan/internal/detect"
 	"github.com/NICE-DEV226/nice-Scan/internal/transport"
@@ -102,7 +103,7 @@ func (a *LoginBruteAction) Execute(ctx context.Context, target string, kb *Knowl
 		// shape what a FAILURE looks like on this exact endpoint. Anything
 		// the spray cannot distinguish from that baseline is not evidence
 		// of a valid credential (fail-closed).
-		base, cookiesTrusted := establishLoginBaseline(ctx, client, actionURL, formFields)
+		base, baseLatency, cookiesTrusted := establishLoginBaseline(ctx, client, actionURL, formFields)
 		if base == nil {
 			findings = append(findings, Finding{
 				Type:     "login_baseline_unavailable",
@@ -118,6 +119,7 @@ func (a *LoginBruteAction) Execute(ctx context.Context, target string, kb *Knowl
 
 		sprayed := 0
 		verifiedThisForm := false
+		throttle := &throttleStats{baseLatency: baseLatency}
 
 		// Discovered-credential chain FIRST: a pair the TARGET leaked (from
 		// the crawl / JS scan, or from this very page's markup) is a higher-
@@ -143,6 +145,7 @@ func (a *LoginBruteAction) Execute(ctx context.Context, target string, kb *Knowl
 				continue
 			}
 			sprayed++
+			throttle.observe(loginResp)
 			if loginVerdict(loginResp, *base, cookiesTrusted) {
 				verifiedThisForm = true
 				kb.AddCredential(Credential{
@@ -185,6 +188,7 @@ func (a *LoginBruteAction) Execute(ctx context.Context, target string, kb *Knowl
 					continue
 				}
 				sprayed++
+				throttle.observe(loginResp)
 
 				if loginVerdict(loginResp, *base, cookiesTrusted) {
 					kb.AddCredential(Credential{
@@ -213,10 +217,42 @@ func (a *LoginBruteAction) Execute(ctx context.Context, target string, kb *Knowl
 				}
 			}
 		}
+		// Rate-limit verdict: enough answered attempts with zero throttling
+		// signal is the A07 evidence — the endpoint processed a credential
+		// spray without 429, lockout, or progressive delay. When the
+		// endpoint DID defend itself the info finding documents the
+		// compensating control instead of staying silent.
+		if throttle.attempts >= 6 {
+			if throttle.throttlingObserved() {
+				findings = append(findings, Finding{
+					Type:     "login_throttled",
+					Severity: SevInfo,
+					Name:     fmt.Sprintf("Login endpoint throttles attempts at %s", actionURL),
+					Description: fmt.Sprintf(
+						"%d auth attempts drew %d×429, %d lockout responses and %d progressive delays — brute force is bounded here",
+						throttle.attempts, throttle.throttled, throttle.challenged, throttle.slowed),
+					Evidence: actionURL,
+				})
+			} else {
+				findings = append(findings, Finding{
+					Type:     "login_no_rate_limit",
+					Severity: SevMedium,
+					Name:     fmt.Sprintf("No auth throttling: %d login attempts unchallenged", throttle.attempts),
+					Description: fmt.Sprintf(
+						"%s answered %d consecutive credential attempts with app-level verdicts — no 429, no lockout, no added delay. Credential stuffing is unbounded.",
+						actionURL, throttle.attempts),
+					Evidence: fmt.Sprintf("%s — %d POSTs, 0 throttled", actionURL, throttle.attempts),
+					Metadata: map[string]string{"verification": "throttle-differential"},
+				})
+			}
+		}
 		totalSprayed += sprayed
 	}
 
-	if len(findings) == 0 {
+	// The completion summary reports the run's accounting — it must not
+	// be suppressed just because the throttle verdict added a finding.
+	// Only a verified credential replaces it.
+	if len(spawned) == 0 {
 		pagesWithForms := 0
 		for _, p := range pages {
 			if p.Forms > 0 {
@@ -469,23 +505,64 @@ func randLoginJunk() (string, string) {
 }
 
 // establishLoginBaseline performs two junk-credential POSTs and returns the
-// failure fingerprint plus whether the endpoint's cookie churn is stable
-// enough for cookie blobs to act as a success signal.
-func establishLoginBaseline(ctx context.Context, client *transport.Client, actionURL string, formFields []formField) (*loginFingerprint, bool) {
+// failure fingerprint, the slower baseline latency (the floor a "progressive
+// delay" signal must clear), and whether the endpoint's cookie churn is
+// stable enough for cookie blobs to act as a success signal.
+func establishLoginBaseline(ctx context.Context, client *transport.Client, actionURL string, formFields []formField) (*loginFingerprint, time.Duration, bool) {
 	u1, p1 := randLoginJunk()
 	r1, err := postLoginForm(ctx, client, actionURL, formFields, u1, p1)
 	if err != nil || r1 == nil {
-		return nil, false
+		return nil, 0, false
 	}
 	u2, p2 := randLoginJunk()
 	r2, err := postLoginForm(ctx, client, actionURL, formFields, u2, p2)
 	if err != nil || r2 == nil {
-		return nil, false
+		return nil, 0, false
 	}
 	f1, f2 := fingerprintLogin(r1), fingerprintLogin(r2)
 	// Per-request cookie value churn (rotating CSRF/session ids on every
 	// response, including failures) makes value deltas meaningless; only
 	// name-set changes remain a signal in that case.
 	cookiesTrusted := detect.CookiesStable(f1, f2)
-	return &f1, cookiesTrusted
+	base := f1
+	lat := r1.Duration
+	if r2.Duration > lat {
+		lat = r2.Duration
+	}
+	return &base, lat, cookiesTrusted
+}
+
+// throttleStats accumulates what a credential spray reveals about the
+// endpoint's defenses. Throttling is only claimed absent after enough
+// answered attempts — a handful of 200s proves nothing.
+type throttleStats struct {
+	attempts    int
+	throttled   int // HTTP 429 or an explicit Retry-After
+	challenged  int // 423 Locked
+	slowed      int // >3x baseline latency and >1.5s — progressive delay
+	baseLatency time.Duration
+}
+
+func (t *throttleStats) observe(r *types.Response) {
+	if r == nil {
+		return
+	}
+	t.attempts++
+	if r.StatusCode == 429 || r.Headers.Get("Retry-After") != "" {
+		t.throttled++
+	}
+	if r.StatusCode == 423 {
+		t.challenged++
+	}
+	if t.baseLatency > 0 && r.Duration > 3*t.baseLatency && r.Duration > 1500*time.Millisecond {
+		t.slowed++
+	}
+}
+
+// throttlingObserved reports whether the endpoint defended itself at any
+// point during the spray. A majority of slowed responses counts: an
+// endpoint that answers each attempt 4x slower IS rate limiting, just
+// politely.
+func (t *throttleStats) throttlingObserved() bool {
+	return t.throttled > 0 || t.challenged > 0 || t.slowed > t.attempts/2
 }

@@ -166,8 +166,14 @@ func TestLoginSprayStaticPRGAppCreditsNothing(t *testing.T) {
 			t.Fatalf("static PRG app must not produce a valid credential; got %q", f.Name)
 		}
 	}
-	if res.Findings[0].Type != "login_brute_complete" {
-		t.Fatalf("expected the no-cred info finding, got %q", res.Findings[0].Type)
+	complete := false
+	for _, f := range res.Findings {
+		if f.Type == "login_brute_complete" {
+			complete = true
+		}
+	}
+	if !complete {
+		t.Fatalf("expected the no-cred completion finding, got %v", res.Findings)
 	}
 	for _, c := range kb.GetCredentials() {
 		if c.Valid {
@@ -312,5 +318,84 @@ func TestLoginBruteUsesDiscoveredPairNotSpray(t *testing.T) {
 	}
 	if len(res.Actions) == 0 {
 		t.Fatal("verified discovered credential must spawn the post-login crawl")
+	}
+}
+
+// A login endpoint that answers every attempt with the same failure shape
+// and never throttles is the A07 evidence case: enough answered attempts,
+// zero 429/lockout/delay → login_no_rate_limit.
+func TestLoginSprayReportsMissingRateLimit(t *testing.T) {
+	formPage := `<html><body><form action="/login" method="post">` +
+		`<input name="username"><input name="password"><button>Login</button></form>` +
+		`<p>Invalid credentials</p></body></html>`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			http.Redirect(w, r, "/login", http.StatusFound)
+			return
+		}
+		_, _ = fmt.Fprint(w, formPage)
+	}))
+	defer srv.Close()
+
+	client := transport.NewClient(transport.WithTimeout(5*time.Second), transport.WithRetries(0))
+	kb := NewKnowledge(srv.URL)
+	kb.AddPage(Page{URL: srv.URL + "/login", Forms: 1})
+
+	res := (&LoginBruteAction{}).Execute(context.Background(), srv.URL, kb, client)
+	var noLimit *Finding
+	for i, f := range res.Findings {
+		if f.Type == "login_no_rate_limit" {
+			noLimit = &res.Findings[i]
+		}
+		if f.Type == "login_throttled" {
+			t.Fatalf("an unthrottled endpoint must not report throttling: %+v", f)
+		}
+	}
+	if noLimit == nil {
+		t.Fatalf("expected login_no_rate_limit after an unthrottled spray, got %+v", res.Findings)
+	}
+	if noLimit.Severity != SevMedium {
+		t.Fatalf("missing rate limit on auth must be medium, got %v", noLimit.Severity)
+	}
+}
+
+// An endpoint that starts answering 429 mid-spray DID defend itself: the
+// verdict must flip to the info note and never claim missing rate limit.
+func TestLoginSprayDetectsThrottling(t *testing.T) {
+	formPage := `<html><body><form action="/login" method="post">` +
+		`<input name="username"><input name="password"><button>Login</button></form>` +
+		`<p>Invalid credentials</p></body></html>`
+	posts := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			posts++
+			if posts > 10 {
+				w.Header().Set("Retry-After", "30")
+				w.WriteHeader(http.StatusTooManyRequests)
+				return
+			}
+			http.Redirect(w, r, "/login", http.StatusFound)
+			return
+		}
+		_, _ = fmt.Fprint(w, formPage)
+	}))
+	defer srv.Close()
+
+	client := transport.NewClient(transport.WithTimeout(5*time.Second), transport.WithRetries(0))
+	kb := NewKnowledge(srv.URL)
+	kb.AddPage(Page{URL: srv.URL + "/login", Forms: 1})
+
+	res := (&LoginBruteAction{}).Execute(context.Background(), srv.URL, kb, client)
+	var throttled *Finding
+	for i, f := range res.Findings {
+		if f.Type == "login_throttled" {
+			throttled = &res.Findings[i]
+		}
+		if f.Type == "login_no_rate_limit" {
+			t.Fatalf("a throttled endpoint must not claim missing rate limit: %+v", f)
+		}
+	}
+	if throttled == nil {
+		t.Fatalf("expected login_throttled once 429s appear, got %+v", res.Findings)
 	}
 }

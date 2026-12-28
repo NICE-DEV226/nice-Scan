@@ -119,7 +119,7 @@ func TestLoginSprayFillsCSRFTokenFromForm(t *testing.T) {
 		t.Fatalf("credential fields lost: %q", body)
 	}
 
-	base, trusted := establishLoginBaseline(context.Background(), client, actionAfter(srv.URL, action), fields)
+	base, _, trusted := establishLoginBaseline(context.Background(), client, actionAfter(srv.URL, action), fields)
 	if base == nil {
 		t.Fatal("endpoint rejected two junk POSTs even with the token filled")
 	}
