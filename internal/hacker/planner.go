@@ -3,6 +3,7 @@ package hacker
 import (
 	"sort"
 	"sync"
+	"time"
 )
 
 type Planner struct {
@@ -10,6 +11,8 @@ type Planner struct {
 	actions     []Action
 	done        map[string]bool
 	destructive bool
+	trace       []Decision
+	finished    bool
 }
 
 func NewPlanner(actions ...Action) *Planner {
@@ -51,6 +54,21 @@ func (p *Planner) AddAction(a Action) {
 	})
 }
 
+// RecordDecision appends a verdict the planner itself did not produce —
+// chain actions executed outside NextAction, actions spawned mid-run. The
+// brain owns those events; the trace keeps one chronological trail.
+func (p *Planner) RecordDecision(d Decision) {
+	if p == nil {
+		return
+	}
+	if d.At.IsZero() {
+		d.At = time.Now()
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.trace = append(p.trace, d)
+}
+
 // ActionRequirementsMet implements the capability gating for an action:
 // ordinary actions run on any known capability (hints included — they may
 // guide read-only same-target probing), while sensitive actions (credential
@@ -69,11 +87,32 @@ func ActionRequirementsMet(meta ActionMetadata, capMap map[string]bool, verified
 	return true
 }
 
+// requireVerdicts splits an action's Requires into the capabilities that
+// satisfy the action's sensitivity rule and the ones that do not, with the
+// origin backing each — the evidence half of a Decision.
+func requireVerdicts(meta ActionMetadata, states map[string]string) (missing []string, evidence map[string]string) {
+	for _, req := range meta.Requires {
+		origin, ok := states[req]
+		satisfied := ok && (!meta.Sensitive || origin == OriginVerified)
+		if evidence == nil {
+			evidence = make(map[string]string, len(meta.Requires))
+		}
+		if ok {
+			evidence[req] = origin
+		}
+		if !satisfied {
+			missing = append(missing, req)
+		}
+	}
+	return missing, evidence
+}
+
 func (p *Planner) NextAction(kb *Knowledge) Action {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
 	capMap, verifiedCapMap := p.capMaps(kb)
+	states := capStates(kb)
 
 	for _, a := range p.actions {
 		name := a.Metadata().Name
@@ -90,6 +129,13 @@ func (p *Planner) NextAction(kb *Knowledge) Action {
 		}
 
 		p.done[name] = true
+		_, evidence := requireVerdicts(a.Metadata(), states)
+		p.trace = append(p.trace, Decision{
+			Action:   name,
+			Verdict:  DecisionRan,
+			Evidence: evidence,
+			At:       time.Now(),
+		})
 		return a
 	}
 	return nil
@@ -149,14 +195,71 @@ func (p *Planner) PendingDestructive(kb *Knowledge) []string {
 	return pending
 }
 
+// Finish closes the trace: every action still pending gets its final
+// verdict — blocked (requirements never met), withheld (met but destructive
+// without consent), or unfinished (met but the run ended first). Idempotent:
+// the second call returns the trace unchanged.
+func (p *Planner) Finish(kb *Knowledge) []Decision {
+	if p == nil {
+		return nil
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if p.finished {
+		out := make([]Decision, len(p.trace))
+		copy(out, p.trace)
+		return out
+	}
+	p.finished = true
+
+	states := capStates(kb)
+	for _, a := range p.actions {
+		meta := a.Metadata()
+		if p.done[meta.Name] {
+			continue
+		}
+		missing, evidence := requireVerdicts(meta, states)
+		verdict := DecisionBlocked
+		switch {
+		case len(missing) == 0 && meta.Destructive && !p.destructive:
+			verdict = DecisionWithheld
+		case len(missing) == 0:
+			verdict = DecisionUnfinished
+		}
+		p.trace = append(p.trace, Decision{
+			Action:   meta.Name,
+			Verdict:  verdict,
+			Missing:  missing,
+			Evidence: evidence,
+			At:       time.Now(),
+		})
+	}
+
+	out := make([]Decision, len(p.trace))
+	copy(out, p.trace)
+	return out
+}
+
 func (p *Planner) capMaps(kb *Knowledge) (capMap, verifiedCapMap map[string]bool) {
 	capMap = make(map[string]bool)
 	verifiedCapMap = make(map[string]bool)
-	for _, c := range kb.GetCapabilities() {
-		capMap[c.Name] = true
-		if c.Origin == OriginVerified {
-			verifiedCapMap[c.Name] = true
+	for name, origin := range capStates(kb) {
+		capMap[name] = true
+		if origin == OriginVerified {
+			verifiedCapMap[name] = true
 		}
 	}
 	return capMap, verifiedCapMap
+}
+
+// capStates maps each known capability to the origin that backs it — the
+// single read the gating, the trace and (later) the scorer all share, so
+// they can never disagree about what the engine believes.
+func capStates(kb *Knowledge) map[string]string {
+	states := make(map[string]string)
+	for _, c := range kb.GetCapabilities() {
+		states[c.Name] = c.Origin
+	}
+	return states
 }

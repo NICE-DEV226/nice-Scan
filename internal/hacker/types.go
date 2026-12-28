@@ -151,6 +151,47 @@ type JWTToken struct {
 	Subject   string
 }
 
+// DecisionVerdict records what became of an action during a run. The trace
+// is the planner's answer to "why did/didn't X run" — a consumer (report,
+// model, operator) can rank decisions instead of trusting a step count.
+type DecisionVerdict string
+
+const (
+	// DecisionRan: the action was dispatched and executed.
+	DecisionRan DecisionVerdict = "ran"
+	// DecisionBlocked: the run ended with the action still pending because
+	// its requirements were never met — final state, not a momentary skip.
+	DecisionBlocked DecisionVerdict = "blocked"
+	// DecisionWithheld: requirements were met but the action is destructive
+	// and the operator never consented.
+	DecisionWithheld DecisionVerdict = "withheld"
+	// DecisionUnfinished: requirements were met but the run ended (timeout,
+	// interrupt) before dispatch.
+	DecisionUnfinished DecisionVerdict = "unfinished"
+	// DecisionSpawned: registered mid-run by another action's result.
+	DecisionSpawned DecisionVerdict = "spawned"
+)
+
+// Decision is one planner verdict. Evidence maps each satisfied Requires
+// capability to the origin that backs it, so a reader sees not just THAT an
+// action ran but on whose word (verified evidence vs remote-text hint).
+type Decision struct {
+	Action   string            `json:"action"`
+	Verdict  DecisionVerdict   `json:"verdict"`
+	Missing  []string          `json:"missing,omitempty"`
+	Evidence map[string]string `json:"evidence,omitempty"`
+	At       time.Time         `json:"at"`
+}
+
+// ActionMetric is the per-action cost of a run: wall time and findings
+// produced. Paired with Decisions it separates "ran and found nothing"
+// (cheap, fine) from "ran and cost the budget" (worth revisiting).
+type ActionMetric struct {
+	Action   string        `json:"action"`
+	Duration time.Duration `json:"duration"`
+	Findings int           `json:"findings"`
+}
+
 type Report struct {
 	Target       string
 	Duration     time.Duration
@@ -166,4 +207,10 @@ type Report struct {
 	// PendingDestructive names runnable actions withheld for lack of
 	// --destructive consent, so the report never silently omits a module.
 	PendingDestructive []string
+	// Decisions is the planner's full verdict trail: what ran, what was
+	// blocked and on which missing capability, what was withheld, what a
+	// peer action spawned. Nil on a brain that never ran.
+	Decisions []Decision
+	// Metrics records per-action cost for every executed step, in order.
+	Metrics []ActionMetric
 }

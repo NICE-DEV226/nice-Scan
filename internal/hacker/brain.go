@@ -43,6 +43,8 @@ type Brain struct {
 	// folded into the report's withheld list, so a chain is named rather
 	// than silently dropped.
 	withheldChains []string
+	// metrics is the per-action cost ledger, in dispatch order.
+	metrics []ActionMetric
 }
 
 func NewBrain(target string, client *transport.Client, actions ...Action) *Brain {
@@ -144,12 +146,26 @@ func (b *Brain) Run(ctx context.Context) *Report {
 			// to be re-checked here — no dispatch path bypasses it.
 			if ca.Metadata().Destructive && !b.destructive {
 				b.noteWithheldChain(ca.Metadata().Name)
+				b.planner.RecordDecision(Decision{
+					Action:  ca.Metadata().Name,
+					Verdict: DecisionWithheld,
+				})
 				continue
 			}
 			step++
 			meta := ca.Metadata()
 			b.renderProgress(step, meta.Name, meta.Description, 0)
+			start := time.Now()
 			result := ca.Execute(ctx, b.target, b.kb, b.client)
+			b.metrics = append(b.metrics, ActionMetric{
+				Action:   meta.Name,
+				Duration: time.Since(start),
+				Findings: len(result.Findings),
+			})
+			b.planner.RecordDecision(Decision{
+				Action:  meta.Name,
+				Verdict: DecisionRan,
+			})
 			for _, f := range result.Findings {
 				b.kb.AddFinding(f)
 				b.renderFinding(f)
@@ -177,7 +193,13 @@ func (b *Brain) Run(ctx context.Context) *Report {
 		default:
 		}
 
+		start := time.Now()
 		result := action.Execute(ctx, b.target, b.kb, b.client)
+		b.metrics = append(b.metrics, ActionMetric{
+			Action:   meta.Name,
+			Duration: time.Since(start),
+			Findings: len(result.Findings),
+		})
 
 		for _, f := range result.Findings {
 			b.kb.AddFinding(f)
@@ -186,6 +208,10 @@ func (b *Brain) Run(ctx context.Context) *Report {
 
 		for _, newAction := range result.Actions {
 			b.planner.AddAction(newAction)
+			b.planner.RecordDecision(Decision{
+				Action:  newAction.Metadata().Name,
+				Verdict: DecisionSpawned,
+			})
 			note := ""
 			if newAction.Metadata().Destructive && !b.destructive {
 				note = " · withheld: run with --destructive"
@@ -333,6 +359,8 @@ func (b *Brain) buildReport(steps int) *Report {
 		Endpoints:          b.kb.GetEndpoints(),
 		Pages:              b.kb.GetPages(),
 		PendingDestructive: b.pendingWithheld(),
+		Decisions:          b.planner.Finish(b.kb),
+		Metrics:            b.metrics,
 	}
 }
 
@@ -554,6 +582,44 @@ func (b *Brain) RenderReport(report *Report) {
 	b.println(output.Section("Extracted Data"))
 	b.println(output.MutedStyle.Render("  " + summary))
 	b.println()
+
+	if len(report.Decisions) > 0 {
+		var ran, spawned, blocked, withheld, unfinished int
+		for _, d := range report.Decisions {
+			switch d.Verdict {
+			case DecisionRan:
+				ran++
+			case DecisionSpawned:
+				spawned++
+			case DecisionBlocked:
+				blocked++
+			case DecisionWithheld:
+				withheld++
+			case DecisionUnfinished:
+				unfinished++
+			}
+		}
+		b.println(output.Section("Planner Decisions"))
+		b.println(output.MutedStyle.Render(fmt.Sprintf(
+			"  %d ran · %d spawned · %d blocked · %d withheld · %d unfinished",
+			ran, spawned, blocked, withheld, unfinished,
+		)))
+		for _, d := range report.Decisions {
+			if d.Verdict == DecisionRan || d.Verdict == DecisionSpawned {
+				continue
+			}
+			reason := string(d.Verdict)
+			if len(d.Missing) > 0 {
+				reason += " (missing: " + strings.Join(d.Missing, ", ") + ")"
+			}
+			b.printf("  %s %s  %s\n",
+				output.FaintStyle.Render("·"),
+				output.ValueStyle.Render(types.Sanitize(d.Action)),
+				output.MutedStyle.Render(reason),
+			)
+		}
+		b.println()
+	}
 
 	if len(report.PendingDestructive) > 0 {
 		b.println(output.Section("Withheld — consent required"))

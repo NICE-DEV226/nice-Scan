@@ -152,6 +152,16 @@ code { font-size: .92em; background: var(--accent-soft); padding: 0 4px; }
 .cap-hint { color: var(--ink-faint); border-style: dashed; }
 .cap-observed { color: var(--sev-low); border-color: #c4cfae; }
 
+/* Decisions */
+.decisions { width: 100%; border-collapse: collapse; margin-top: 10px;
+             font-size: 11.5px; }
+.decisions th { text-align: left; font-size: 10px; letter-spacing: .08em;
+                text-transform: uppercase; color: var(--ink-faint);
+                border-bottom: 1px solid var(--rule); padding: 4px 8px 4px 0; }
+.decisions td { border-bottom: 1px solid var(--rule); padding: 5px 8px 5px 0;
+                vertical-align: top; }
+.decisions td:first-child { font-family: "SF Mono", Menlo, Consolas, monospace; }
+
 /* Withheld */
 .withheld { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .withheld-item {
@@ -325,6 +335,44 @@ code { font-size: .92em; background: var(--accent-soft); padding: 0 4px; }
 			fmt.Fprintf(&buf, `    <span class="%s">%s</span>\n`, cls, html.EscapeString(label))
 		}
 		buf.WriteString(`  </div>
+</section>
+`)
+	}
+
+	if len(r.Decisions) > 0 {
+		var ran, spawned, blocked, withheld, unfinished int
+		for _, d := range r.Decisions {
+			switch d.Verdict {
+			case DecisionRan:
+				ran++
+			case DecisionSpawned:
+				spawned++
+			case DecisionBlocked:
+				blocked++
+			case DecisionWithheld:
+				withheld++
+			case DecisionUnfinished:
+				unfinished++
+			}
+		}
+		fmt.Fprintf(&buf, `<section>
+  <h2>Planner Decisions<span class="count">%d ran · %d spawned · %d blocked · %d withheld · %d unfinished</span></h2>
+  <table class="decisions">
+    <thead><tr><th>Action</th><th>Verdict</th><th>Missing requirements</th></tr></thead>
+    <tbody>`, ran, spawned, blocked, withheld, unfinished)
+		for _, d := range r.Decisions {
+			if d.Verdict == DecisionRan || d.Verdict == DecisionSpawned {
+				continue
+			}
+			missing := "—"
+			if len(d.Missing) > 0 {
+				missing = html.EscapeString(strings.Join(d.Missing, ", "))
+			}
+			fmt.Fprintf(&buf, "    <tr><td>%s</td><td>%s</td><td>%s</td></tr>\n",
+				html.EscapeString(d.Action), html.EscapeString(string(d.Verdict)), missing)
+		}
+		buf.WriteString(`    </tbody>
+  </table>
 </section>
 `)
 	}
