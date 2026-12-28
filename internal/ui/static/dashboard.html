@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NICE-Scan — live</title>
+<style>
+:root {
+  --bg: #0d1117; --panel: #161b22; --rule: #30363d; --ink: #e6edf3;
+  --ink-dim: #8b949e; --ink-faint: #6e7681; --accent: #58a6ff;
+  --sev-critical: #f85149; --sev-high: #f0883e; --sev-medium: #d29922;
+  --sev-low: #3fb950; --sev-info: #8b949e; --ok: #3fb950; --warn: #d29922;
+}
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 14px/1.5 -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { display: flex; align-items: center; gap: 14px; padding: 14px 22px; border-bottom: 1px solid var(--rule); position: sticky; top: 0; background: var(--bg); z-index: 5; }
+h1 { font-size: 15px; font-weight: 600; letter-spacing: .04em; }
+h1 span { color: var(--accent); }
+#status { font-size: 11px; padding: 3px 10px; border-radius: 20px; border: 1px solid var(--rule); color: var(--ink-dim); text-transform: uppercase; letter-spacing: .08em; }
+#status.running { color: var(--warn); border-color: var(--warn); }
+#status.done { color: var(--ok); border-color: var(--ok); }
+#clock { margin-left: auto; color: var(--ink-faint); font-variant-numeric: tabular-nums; font-size: 12px; }
+main { display: grid; grid-template-columns: 1fr 340px; gap: 18px; padding: 18px 22px; max-width: 1400px; margin: 0 auto; }
+@media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+.panel { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 14px 16px; }
+.panel h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--ink-faint); margin-bottom: 10px; font-weight: 600; }
+#stats { display: flex; gap: 22px; padding: 12px 22px; border-bottom: 1px solid var(--rule); }
+.stat b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+.stat span { font-size: 10px; color: var(--ink-faint); text-transform: uppercase; letter-spacing: .08em; }
+.stat .c-critical b { color: var(--sev-critical); } .stat .c-high b { color: var(--sev-high); }
+.stat .c-medium b { color: var(--sev-medium); } .stat .c-low b { color: var(--sev-low); }
+#feed { display: flex; flex-direction: column; gap: 8px; max-height: 70vh; overflow-y: auto; }
+.card { border: 1px solid var(--rule); border-left: 3px solid var(--sev-info); border-radius: 6px; padding: 9px 12px; background: var(--bg); animation: slidein .18s ease-out; }
+@keyframes slidein { from { opacity: 0; transform: translateY(-4px); } }
+.card.critical { border-left-color: var(--sev-critical); } .card.high { border-left-color: var(--sev-high); }
+.card.medium { border-left-color: var(--sev-medium); } .card.low { border-left-color: var(--sev-low); }
+.card .top { display: flex; align-items: baseline; gap: 8px; }
+.card .sev { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+.card.critical .sev { color: var(--sev-critical); } .card.high .sev { color: var(--sev-high); }
+.card.medium .sev { color: var(--sev-medium); } .card.low .sev { color: var(--sev-low); }
+.card .name { font-weight: 600; flex: 1; }
+.card .cvss { font-size: 11px; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+.card .meta { font-size: 11px; color: var(--ink-faint); margin-top: 3px; }
+.card .evid { font-size: 11px; color: var(--ink-dim); margin-top: 5px; font-family: "SF Mono", Menlo, Consolas, monospace; word-break: break-all; }
+.note { font-size: 12px; color: var(--ink-dim); padding: 6px 12px; border-left: 2px solid var(--accent); background: var(--bg); border-radius: 0 6px 6px 0; }
+.note.session { border-left-color: var(--ok); }
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-faint); padding: 4px 6px; border-bottom: 1px solid var(--rule); }
+td { padding: 5px 6px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+td:first-child { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 11px; }
+.v-ran { color: var(--ok); } .v-blocked, .v-withheld { color: var(--warn); } .v-unfinished { color: var(--ink-faint); }
+.v-spawned { color: var(--accent); }
+.cov { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; font-size: 12px; }
+.cov div { display: flex; justify-content: space-between; }
+.cov b { font-variant-numeric: tabular-nums; }
+#done-banner { display: none; margin: 0 22px 18px; padding: 14px 18px; background: var(--panel); border: 1px solid var(--ok); border-radius: 8px; }
+#done-banner.show { display: flex; align-items: center; gap: 18px; }
+#done-banner .risk { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#done-banner a { color: var(--accent); font-size: 13px; }
+.empty { color: var(--ink-faint); font-size: 13px; padding: 20px; text-align: center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>NICE-<span>SCAN</span> live</h1>
+  <div id="status">connecting…</div>
+  <div id="clock">0s</div>
+</header>
+<div id="stats">
+  <div class="stat c-critical"><b id="s-crit">0</b><span>critical</span></div>
+  <div class="stat c-high"><b id="s-high">0</b><span>high</span></div>
+  <div class="stat c-medium"><b id="s-med">0</b><span>medium</span></div>
+  <div class="stat c-low"><b id="s-low">0</b><span>low+info</span></div>
+  <div class="stat"><b id="s-actions">0</b><span>actions</span></div>
+</div>
+<div id="done-banner">
+  <div class="risk" id="d-risk">—</div>
+  <div id="d-impact" style="flex:1;color:var(--ink-dim);font-size:13px"></div>
+  <a href="/api/report" download="nice-scan-report.json">Download JSON report</a>
+</div>
+<main>
+  <section class="panel">
+    <h2>Live feed</h2>
+    <div id="feed"><div class="empty">Waiting for events…</div></div>
+  </section>
+  <aside>
+    <section class="panel" style="margin-bottom:14px">
+      <h2>Now running</h2>
+      <div id="current" class="empty">—</div>
+    </section>
+    <section class="panel" style="margin-bottom:14px">
+      <h2>Planner decisions</h2>
+      <table><thead><tr><th>Action</th><th>Verdict</th></tr></thead>
+      <tbody id="decisions"></tbody></table>
+    </section>
+    <section class="panel">
+      <h2>Coverage</h2>
+      <div class="cov" id="coverage"></div>
+    </section>
+  </aside>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const state = { findings: [], decisions: [], running: null, done: false, started: Date.now() };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function sevClass(s) { return ({critical:'critical',high:'high',medium:'medium',low:'low'}[String(s).toLowerCase()]) || 'low'; }
+
+function addFeed(html, cls) {
+  const feed = $('feed');
+  const empty = feed.querySelector('.empty'); if (empty) empty.remove();
+  const div = document.createElement('div');
+  div.className = cls || 'note'; div.innerHTML = html;
+  feed.prepend(div);
+  while (feed.children.length > 200) feed.lastChild.remove();
+}
+
+function onFinding(e) {
+  const f = e.finding || {};
+  state.findings.push(f);
+  const sev = String(f.severity || 'info').toLowerCase();
+  const cvss = f.cvss ? ` <span class="cvss">CVSS ${f.cvss.score?.toFixed?.(1) ?? ''}</span>` : '';
+  addFeed(`<div class="card ${sevClass(sev)}">
+    <div class="top"><span class="sev">${esc(sev)}</span><span class="name">${esc(f.name)}</span>${cvss}</div>
+    <div class="meta">${esc(e.action || '')} · conf ${((f.confidence ?? 0) * 100).toFixed(0)}%</div>
+    ${f.evidence ? `<div class="evid">${esc(String(f.evidence).slice(0, 300))}</div>` : ''}
+  </div>`, 'card-wrap');
+  renderStats();
+}
+
+function onDecision(e) {
+  const d = e.decision || {};
+  // Decision serializes PascalCase (report convention); backend/revisit tagged.
+  const verdict = d.Verdict || d.verdict;
+  if (verdict === 'ran' || verdict === 'spawned') {
+    state.decisions.push(d);
+    const tb = $('decisions');
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${esc(d.Action || d.action)}</td><td class="v-${esc(verdict)}">${esc(verdict)}${d.backend === 'chooser' ? ' · llm' : ''}${d.Revisit || d.revisit ? ' · revisit' : ''}</td>`;
+    tb.prepend(tr);
+    while (tb.children.length > 100) tb.lastChild.remove();
+  }
+}
+
+function onCoverage(e) {
+  const c = e.coverage || {};
+  $('coverage').innerHTML = [
+    ['Pages', c.Pages], ['Endpoints', c.Endpoints], ['JS files', c.JSFiles],
+    ['Paths probed', c.Paths], ['Params probed', c.Params], ['Dup refused', c.Checked],
+  ].map(([k, v]) => `<div><span>${k}</span><b>${v ?? 0}</b></div>`).join('');
+}
+
+function renderStats() {
+  const count = s => state.findings.filter(f => String(f.severity).toLowerCase() === s).length;
+  $('s-crit').textContent = count('critical');
+  $('s-high').textContent = count('high');
+  $('s-med').textContent = count('medium');
+  $('s-low').textContent = count('low') + count('info');
+  $('s-actions').textContent = state.decisions.filter(d => (d.Verdict || d.verdict) === 'ran').length;
+}
+
+function connect() {
+  const es = new EventSource('/events');
+  es.onopen = () => { $('status').textContent = 'live'; $('status').className = 'running'; };
+  es.onerror = () => { $('status').textContent = 'reconnecting…'; $('status').className = ''; };
+  es.onmessage = msg => {
+    let e; try { e = JSON.parse(msg.data); } catch { return; }
+    switch (e.kind) {
+      case 'action_start':
+        state.running = e.action;
+        $('current').innerHTML = `<b>${esc(e.action)}</b><div style="color:var(--ink-faint);font-size:12px">${esc(e.detail || '')}</div>`;
+        $('current').className = '';
+        addFeed(`<span style="color:var(--ink-dim)">▸ ${esc(e.action)}</span>`);
+        break;
+      case 'action_done':
+        if (state.running === e.action) { state.running = null; $('current').innerHTML = '—'; $('current').className = 'empty'; }
+        if (e.count > 0) addFeed(`<span style="color:var(--ok)">✓ ${esc(e.action)} — ${e.count} finding(s) in ${((e.duration_ns||0)/1e9).toFixed(1)}s</span>`);
+        break;
+      case 'decision': onDecision(e); break;
+      case 'finding': onFinding(e); break;
+      case 'coverage': onCoverage(e); break;
+      case 'session': addFeed(`<div class="note session">🔓 ${esc(e.detail || 'session replay enabled')}</div>`); break;
+      case 'done':
+        state.done = true; $('status').textContent = 'complete'; $('status').className = 'done';
+        fetch('/api/report').then(r => r.ok ? r.json() : null).then(rep => {
+          if (!rep) return;
+          $('d-risk').textContent = (rep.risk_score ?? rep.RiskScore ?? '—') + '/10';
+          $('d-impact').textContent = rep.impact || rep.Impact || '';
+          $('done-banner').classList.add('show');
+        });
+        break;
+    }
+  };
+}
+connect();
+setInterval(() => {
+  const s = Math.floor((Date.now() - state.started) / 1000);
+  $('clock').textContent = s >= 60 ? `${Math.floor(s/60)}m ${s%60}s` : `${s}s`;
+}, 1000);
+</script>
+</body>
+</html>

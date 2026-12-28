@@ -12,13 +12,14 @@ import (
 	"github.com/NICE-DEV226/nice-Scan/internal/output"
 	"github.com/NICE-DEV226/nice-Scan/internal/transport"
 	"github.com/NICE-DEV226/nice-Scan/internal/types"
+	"github.com/NICE-DEV226/nice-Scan/internal/ui"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/spf13/cobra"
 )
 
 func hackCmd() *cobra.Command {
-	var agentFlag bool
+	var agentFlag, uiFlag bool
 	cmd := &cobra.Command{
 		Use:   "hack [target]",
 		Short: "Autonomous hacker — Decision Engine chains attacks automatically",
@@ -121,10 +122,33 @@ func hackCmd() *cobra.Command {
 				}
 			}
 
+			// Live dashboard: localhost-only SSE server fed by the same
+			// event sink the terminal uses. The scan is unaffected —
+			// Publish is non-blocking by contract.
+			var uiSrv *ui.Server
+			if uiFlag {
+				uiSrv = ui.New()
+				addr, err := uiSrv.Listen("127.0.0.1:0")
+				if err != nil {
+					return fmt.Errorf("ui listen failed: %w", err)
+				}
+				svc.Brain().SetEventSink(uiSrv.Publish)
+				go func() { _ = uiSrv.Serve() }()
+				defer uiSrv.Close()
+				if jsonOutput {
+					fmt.Fprintf(os.Stderr, "  dashboard: http://%s\n", addr)
+				} else {
+					fmt.Println(output.MutedStyle.Render("  dashboard: ") + output.ValueStyle.Render("http://"+addr))
+				}
+			}
+
 			ctx, cancel := signalContext()
 			defer cancel()
 
 			report := svc.Run(ctx)
+			if uiSrv != nil {
+				uiSrv.Finish(report)
+			}
 			if jsonOutput {
 				data, err := hacker.RenderJSONReport(report)
 				if err != nil {
@@ -153,6 +177,8 @@ func hackCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&agentFlag, "agent", false,
 		"let an LLM backend pick the next action (NICE_SCAN_AGENT_PROVIDER/_MODEL, provider API key env)")
+	cmd.Flags().BoolVar(&uiFlag, "ui", false,
+		"serve a live dashboard on 127.0.0.1 (findings, planner decisions, coverage over SSE)")
 	return cmd
 }
 
