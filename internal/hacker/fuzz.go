@@ -211,6 +211,14 @@ func (a *FuzzAction) Execute(ctx context.Context, target string, kb *Knowledge, 
 			continue
 		}
 
+		if isAuthWallRedirect(resp) {
+			// Auth middleware answers unknown AND sensitive paths with a
+			// redirect to the login page — the body is the login form,
+			// not the path's resource. Reporting "/.env (200)" from that
+			// claims an exposure that was never observed.
+			continue
+		}
+
 		if isInterestingPath(resp) {
 			ep := Endpoint{
 				// ABSOLUTE URL, not the bare path: every consumer
@@ -310,6 +318,26 @@ func (a *FuzzAction) Execute(ctx context.Context, target string, kb *Knowledge, 
 	}
 
 	return ActionResult{Findings: findings}
+}
+
+// isAuthWallRedirect reports whether the probe was redirected onto an
+// authentication page. The requested path's content was never served —
+// what came back belongs to the login flow.
+func isAuthWallRedirect(resp *types.Response) bool {
+	if resp == nil || resp.FinalURL == "" || resp.FinalURL == resp.RequestURL {
+		return false
+	}
+	u, err := url.Parse(resp.FinalURL)
+	if err != nil {
+		return false
+	}
+	p := strings.ToLower(u.Path)
+	for _, wall := range []string{"/login", "/signin", "/sign-in", "/auth", "/connexion"} {
+		if p == wall || strings.HasPrefix(p, wall+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 func isInterestingPath(resp *types.Response) bool {

@@ -172,3 +172,30 @@ func TestFuzzQueuesScriptsFromDiscoveredHTML(t *testing.T) {
 		t.Errorf("fuzzer-discovered page script not queued; got %v", scripts)
 	}
 }
+
+// Auth middleware that redirects unknown AND sensitive paths to /login:
+// the login form is not the path's resource — no endpoint finding.
+func TestFuzzSkipsAuthWallRedirects(t *testing.T) {
+	findings := runFuzz(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/login":
+			w.Header().Set("Content-Type", "text/html")
+			_, _ = w.Write([]byte(`<!doctype html><html><body><form><input type="password"></form></body></html>`))
+		case "/status":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"ok":true,"uptime":3600}`))
+		default:
+			http.Redirect(w, r, "/login", http.StatusTemporaryRedirect)
+		}
+	})
+
+	var endpoints []string
+	for _, f := range findings {
+		if f.Type == "endpoint" {
+			endpoints = append(endpoints, f.Name)
+		}
+	}
+	if len(endpoints) != 1 || !strings.Contains(endpoints[0], "/status") {
+		t.Fatalf("expected only the real /status endpoint, got %v", endpoints)
+	}
+}
