@@ -179,6 +179,10 @@ func (s *Scanner) Scan(ctx context.Context, targets []string) *ScanResult {
 	// after the scan so the finding can cite both exchanges as evidence.
 	s.runBOLADiff(ctx, result)
 
+	// Business-parameter boundary pass: GET-only tamper probes against
+	// commerce-shaped endpoints the scan already proved live.
+	s.runBusinessLogicProbes(ctx, result)
+
 	return result
 }
 
