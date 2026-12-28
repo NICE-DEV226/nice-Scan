@@ -172,6 +172,18 @@ func hackCmd() *cobra.Command {
 				}
 			}
 
+			// --ui asked for a dashboard: the run is over but the report
+			// it streams is not — hold the process open so the operator
+			// can still read findings, decisions and download the JSON.
+			// Ctrl+C (the same signalContext) releases it.
+			if uiSrv != nil {
+				if !jsonOutput {
+					fmt.Println()
+					fmt.Println(output.MutedStyle.Render("  dashboard stays up — Ctrl+C to exit"))
+				}
+				<-ctx.Done()
+			}
+
 			return nil
 		},
 	}
