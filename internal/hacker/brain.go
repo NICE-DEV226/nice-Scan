@@ -48,6 +48,10 @@ type Brain struct {
 	// sessionReplay latches once the transport jar is armed for the rest
 	// of the run — set on the first loop that sees proven auth.
 	sessionReplay bool
+	// chooser is an optional external decider (LLM planner backend). It
+	// only NAMES an action; eligibility, consent, revisit bounds and the
+	// trace all stay in the planner. nil = deterministic order.
+	chooser Chooser
 }
 
 func NewBrain(target string, client *transport.Client, actions ...Action) *Brain {
@@ -109,6 +113,27 @@ func (b *Brain) SetDestructive(allowed bool) {
 // Snapshot exposes the live plan (plan.v1) for callers driving decisions
 // outside the run loop — tests, a planner backend, --explain.
 func (b *Brain) Snapshot() PlanSnapshot { return b.planner.Snapshot(b.kb) }
+
+// SetChooser installs an external decider consulted before the
+// deterministic pick on every dispatch. The chooser sees only the
+// sanitized AgentView and may only name an action — Claim re-validates
+// eligibility, so a bad answer degrades to deterministic order, never to
+// an out-of-plan dispatch.
+func (b *Brain) SetChooser(c Chooser) { b.chooser = c }
+
+// nextAction resolves the next dispatch: the chooser names an action when
+// it can, the planner's evidence-weighted pick otherwise.
+func (b *Brain) nextAction(ctx context.Context) Action {
+	if b.chooser != nil {
+		name, err := b.chooser(ctx, b.planner.AgentView(b.kb))
+		if err == nil && name != "" {
+			if a := b.planner.Claim(name, b.kb); a != nil {
+				return a
+			}
+		}
+	}
+	return b.planner.NextAction(b.kb)
+}
 
 func (b *Brain) noteWithheldChain(name string) {
 	for _, seen := range b.withheldChains {
@@ -198,7 +223,7 @@ func (b *Brain) Run(ctx context.Context) *Report {
 			break
 		}
 
-		action := b.planner.NextAction(b.kb)
+		action := b.nextAction(ctx)
 		if action == nil {
 			break
 		}

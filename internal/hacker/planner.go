@@ -234,25 +234,11 @@ func (p *Planner) NextAction(kb *Knowledge) Action {
 	bestScore := -1.0
 	bestRevisit := false
 	for _, a := range p.actions {
-		meta := a.Metadata()
-		name := meta.Name
-		revisiting := false
-		if p.done[name] {
-			if !p.revisitEligible(meta, states, kb) {
-				continue
-			}
-			revisiting = true
-		}
-
-		if meta.Destructive && !p.destructive {
+		revisiting, ok := p.dispatchable(a, states, capMap, verifiedCapMap, kb)
+		if !ok {
 			continue
 		}
-
-		if !ActionRequirementsMet(meta, capMap, verifiedCapMap) {
-			continue
-		}
-
-		if score := actionScore(meta, states); score > bestScore {
+		if score := actionScore(a.Metadata(), states); score > bestScore {
 			bestScore = score
 			best = a
 			bestRevisit = revisiting
@@ -261,8 +247,64 @@ func (p *Planner) NextAction(kb *Knowledge) Action {
 	if best == nil {
 		return nil
 	}
+	p.dispatch(best, bestRevisit, states, "planner", kb)
+	return best
+}
 
-	meta := best.Metadata()
+// Claim dispatches the action an external decider named, subject to the
+// SAME eligibility rules NextAction applies: requirements met at the
+// action's own sensitivity, destructive consent, and the single bounded
+// revisit. A name that fails any check — unknown, blocked, done,
+// destructive without consent — returns nil so the caller falls back to
+// deterministic order; the chooser can pick from the menu, never break it.
+func (p *Planner) Claim(name string, kb *Knowledge) Action {
+	if p == nil {
+		return nil
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	states := capStates(kb)
+	capMap, verifiedCapMap := mapsFromStates(states)
+	for _, a := range p.actions {
+		if a.Metadata().Name != name {
+			continue
+		}
+		revisiting, ok := p.dispatchable(a, states, capMap, verifiedCapMap, kb)
+		if !ok {
+			return nil
+		}
+		p.dispatch(a, revisiting, states, "chooser", kb)
+		return a
+	}
+	return nil
+}
+
+// dispatchable reports whether action a may be dispatched right now:
+// not done (or revisit-eligible), consent-covered when destructive, and
+// requirements met at its sensitivity. The revisiting flag distinguishes
+// a bounded second pass from a first run for the trace.
+func (p *Planner) dispatchable(a Action, states map[string]string, capMap, verifiedCapMap map[string]bool, kb *Knowledge) (revisiting bool, ok bool) {
+	meta := a.Metadata()
+	if p.done[meta.Name] {
+		if !p.revisitEligible(meta, states, kb) {
+			return false, false
+		}
+		revisiting = true
+	}
+	if meta.Destructive && !p.destructive {
+		return false, false
+	}
+	if !ActionRequirementsMet(meta, capMap, verifiedCapMap) {
+		return false, false
+	}
+	return revisiting, true
+}
+
+// dispatch records the run bookkeeping and the trace verdict shared by
+// every dispatch path — deterministic pick or external claim.
+func (p *Planner) dispatch(a Action, revisiting bool, states map[string]string, backend string, kb *Knowledge) {
+	meta := a.Metadata()
 	p.done[meta.Name] = true
 	p.runs[meta.Name]++
 	p.lastRun[meta.Name] = runState{
@@ -275,12 +317,12 @@ func (p *Planner) NextAction(kb *Knowledge) Action {
 	p.trace = append(p.trace, Decision{
 		Action:   meta.Name,
 		Verdict:  DecisionRan,
-		Score:    bestScore,
+		Score:    actionScore(meta, states),
 		Evidence: evidence,
 		At:       time.Now(),
-		Revisit:  bestRevisit,
+		Revisit:  revisiting,
+		Backend:  backend,
 	})
-	return best
 }
 
 func (p *Planner) HasRemaining(kb *Knowledge) bool {

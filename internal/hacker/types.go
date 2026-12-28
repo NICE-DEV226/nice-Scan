@@ -196,6 +196,10 @@ type Decision struct {
 	// evidence base changed — the trace distinguishes "ran again" from
 	// "ran once".
 	Revisit bool
+	// Backend names who picked the dispatch: "planner" for the
+	// deterministic scorer, "chooser" when an external decider named the
+	// action. Empty on non-dispatch verdicts (blocked/withheld/unfinished).
+	Backend string `json:"backend,omitempty"`
 }
 
 // PlanState is where an action stands in the planner's current view.
