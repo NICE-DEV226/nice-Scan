@@ -17,6 +17,8 @@ func TestExtractJSPaths(t *testing.T) {
 			ext: "https://evil.example.com/steal",
 			rel: "api/relative/path",
 			ws: "/api/with space",
+			pair: "/api/pair?number=",
+			search: "/api/search?q=test&page=2",
 		};
 	`
 	// Template literals carry ${} — never a concrete URL, must be skipped.
@@ -27,7 +29,7 @@ func TestExtractJSPaths(t *testing.T) {
 		set[p] = true
 	}
 
-	want := []string{"/api/v1/users", "/api/v1/orders/{id}", "/admin/panel"}
+	want := []string{"/api/v1/users", "/api/v1/orders/{id}", "/admin/panel", "/api/pair?number=", "/api/search?q=test&page=2"}
 	for _, w := range want {
 		if !set[w] {
 			t.Errorf("missing path %q (got %v)", w, got)

@@ -24,7 +24,10 @@ var (
 	// purpose: a `…${x}…` path cannot be probed as a concrete URL anyway.
 	rxJSString = regexp.MustCompile(`["']([^"']{2,200})["']`)
 	// A plausible path: starts with /, no whitespace, URL-safe charset.
-	rxJSPath = regexp.MustCompile(`^/[A-Za-z0-9/_.~\-{}%]+$`)
+	// Query strings stay in the literal — "/api/pair?number=" is a real
+	// endpoint declaration, and dropping the whole literal because of '?'
+	// used to hide exactly the parameterized routes SPAs declare.
+	rxJSPath = regexp.MustCompile(`^/[A-Za-z0-9/_.~\-{}%?&=+]+$`)
 	// Build artifacts that are never API endpoints.
 	rxJSAsset = regexp.MustCompile(`(?i)\.(js|css|map|png|jpe?g|svg|woff2?|ttf|ico|webp|json|xml|txt|pdf)(\?|$)`)
 )
