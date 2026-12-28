@@ -279,4 +279,9 @@ type Report struct {
 	Metrics []ActionMetric
 	// Coverage summarizes the probed surface at report time.
 	Coverage Coverage
+	// Explanation is the human-readable synthesis of the run: what the
+	// planner did, what evidence it waited on, what it covered. Derived
+	// from Decisions+Coverage — never hand-written, so it cannot drift
+	// from the trace it summarizes.
+	Explanation []string
 }

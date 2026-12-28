@@ -162,6 +162,8 @@ code { font-size: .92em; background: var(--accent-soft); padding: 0 4px; }
 .decisions td { border-bottom: 1px solid var(--rule); padding: 5px 8px 5px 0;
                 vertical-align: top; }
 .decisions td:first-child { font-family: "SF Mono", Menlo, Consolas, monospace; }
+.explanation { margin: 10px 0 0; padding-left: 18px; color: var(--ink-dim); font-size: 13px; }
+.explanation li { margin: 4px 0; }
 
 /* Withheld */
 .withheld { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
@@ -379,6 +381,18 @@ code { font-size: .92em; background: var(--accent-soft); padding: 0 4px; }
 		}
 		buf.WriteString(`    </tbody>
   </table>
+</section>
+`)
+	}
+
+	if len(r.Explanation) > 0 {
+		buf.WriteString(`<section>
+  <h2>Assessment</h2>
+  <ul class="explanation">`)
+		for _, line := range r.Explanation {
+			fmt.Fprintf(&buf, "    <li>%s</li>\n", html.EscapeString(line))
+		}
+		buf.WriteString(`  </ul>
 </section>
 `)
 	}

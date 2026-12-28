@@ -397,6 +397,8 @@ func (b *Brain) buildReport(steps int) *Report {
 		}
 	}
 
+	decisions := b.planner.Finish(b.kb)
+	coverage := b.kb.Coverage()
 	return &Report{
 		Target:             b.target,
 		Duration:           dur,
@@ -410,9 +412,10 @@ func (b *Brain) buildReport(steps int) *Report {
 		Endpoints:          b.kb.GetEndpoints(),
 		Pages:              b.kb.GetPages(),
 		PendingDestructive: b.pendingWithheld(),
-		Decisions:          b.planner.Finish(b.kb),
+		Decisions:          decisions,
 		Metrics:            b.metrics,
-		Coverage:           b.kb.Coverage(),
+		Coverage:           coverage,
+		Explanation:        explainRun(decisions, coverage),
 	}
 }
 
@@ -675,6 +678,9 @@ func (b *Brain) RenderReport(report *Report) {
 				output.ValueStyle.Render(types.Sanitize(d.Action)),
 				output.MutedStyle.Render(reason),
 			)
+		}
+		for _, line := range report.Explanation {
+			b.println(output.MutedStyle.Padding(0, 0, 0, 2).Render(line))
 		}
 		b.println()
 	}
