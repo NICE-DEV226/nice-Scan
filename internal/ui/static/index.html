@@ -121,6 +121,8 @@ body { background: var(--bg-deep); color: var(--ink); font: 14px/1.55 var(--font
 .kpi .ic { background: var(--surface-3); color: var(--ink-3); }
 .kpi.k-critical .num, .kpi.k-high .num, .kpi.k-medium .num, .kpi.k-low .num { color: var(--ink); }
 .kpi.k-run .num { color: var(--aiki-80); }
+.kpi { cursor: pointer; }
+.kpi.filter-on { border-color: var(--aiki-80); box-shadow: 0 0 0 1px var(--aiki-80) inset; }
 
 /* ── content grid — nav switches which panel owns the wide column ── */
 .content { flex: 1; min-height: 0; overflow-y: auto; align-content: start;
@@ -228,6 +230,23 @@ tbody tr.sel { background: rgba(101,81,243,.1); box-shadow: inset 3px 0 0 var(--
 .dec-item .v.v-blocked, .dec-item .v.v-withheld { color: var(--orange-60); }
 .dec-item .who { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dec-item .meta { font-size: 10px; color: var(--ink-4); font-family: var(--mono); white-space: nowrap; }
+.dec-item { cursor: pointer; }
+.dec-detail { padding: 4px 20px 14px 96px; display: flex; flex-direction: column; gap: 8px; }
+.dec-detail .miss { display: flex; flex-wrap: wrap; gap: 6px; }
+.dec-detail .miss span { font-size: 10px; font-family: var(--mono); padding: 3px 9px; border-radius: 12px;
+  background: var(--surface-3); color: var(--orange-60); border: 1px solid var(--border); }
+.dec-detail .ev { font-family: var(--mono); font-size: 11px; color: var(--ink-3); }
+.dec-detail .when { font-size: 10.5px; color: var(--ink-4); font-family: var(--mono); }
+
+.tbtn { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600;
+  padding: 8px 15px; border-radius: var(--r-sm); border: 1px solid var(--border-2);
+  background: var(--surface-2); color: var(--ink-2); cursor: pointer; font-family: inherit;
+  text-decoration: none; transition: all .15s; }
+.tbtn:hover { color: var(--ink); border-color: var(--aiki-80); background: var(--surface-3); }
+.mini-btn { font-size: 11px; font-weight: 600; padding: 6px 13px; border-radius: 8px;
+  border: 1px solid var(--border-2); background: var(--surface-2); color: var(--ink-2);
+  cursor: pointer; font-family: inherit; transition: all .15s; }
+.mini-btn:hover { color: var(--ink); border-color: var(--aiki-80); }
 
 #decisions .card-body { max-height: 240px; }
 .view-decisions #decisions .card-body { max-height: none; }
@@ -293,15 +312,15 @@ tbody tr.sel { background: rgba(101,81,243,.1); box-shadow: inset 3px 0 0 var(--
   </div>
 
   <div class="nav-section">Engagement</div>
-  <button class="nav-item active" @click="setView('findings', $event)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="m2 12 10 5 10-5"/><path d="m2 17 10 5 10-5"/></svg></span>Findings</button>
-  <button class="nav-item" @click="setView('activity', $event)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>Activity</button>
-  <button class="nav-item" @click="setView('decisions', $event)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="12" r="2.5"/><path d="M8.5 7.5 15.5 11M8.5 16.5 15.5 13"/></svg></span>Decisions</button>
-  <button class="nav-item" @click="setView('coverage', $event)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>Coverage</button>
+  <button class="nav-item active" @click="setView('findings')" data-view="findings"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="m2 12 10 5 10-5"/><path d="m2 17 10 5 10-5"/></svg></span>Findings</button>
+  <button class="nav-item" @click="setView('activity')" data-view="activity"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>Activity</button>
+  <button class="nav-item" @click="setView('decisions')" data-view="decisions"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="12" r="2.5"/><path d="M8.5 7.5 15.5 11M8.5 16.5 15.5 13"/></svg></span>Decisions</button>
+  <button class="nav-item" @click="setView('coverage')" data-view="coverage"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>Coverage</button>
 
   <div class="nav-section">Target</div>
   <div class="target-card">
     <div class="lbl">Scanning</div>
-    <div class="val" x-text="target || '—'"></div>
+    <div class="val" x-text="target || '—'" @click="copyText(target)" title="Click to copy target" style="cursor:pointer"></div>
     <div class="row">
       <span class="status-pill" :class="statusClass" x-text="statusText"></span>
     </div>
@@ -314,16 +333,17 @@ tbody tr.sel { background: rgba(101,81,243,.1); box-shadow: inset 3px 0 0 var(--
       <h1 x-text="target ? 'Engagement — ' + target : 'NICE-Scan'"></h1>
       <div class="sub" x-text="subtitle"></div>
     </div>
+    <a class="tbtn" href="/api/report" download="nice-scan-report.json" x-show="done" x-transition>Export report</a>
     <div id="clock" x-text="elapsed"></div>
   </header>
 
   <div class="kpis">
-    <div class="kpi k-critical"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg></div><div><div class="num" x-text="counts.critical">0</div><div class="lbl">Critical</div></div></div>
-    <div class="kpi k-high"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2.5 20h19L12 3z"/><path d="M12 10v4M12 17.5h.01"/></svg></div><div><div class="num" x-text="counts.high">0</div><div class="lbl">High</div></div></div>
-    <div class="kpi k-medium"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg></div><div><div class="num" x-text="counts.medium">0</div><div class="lbl">Medium</div></div></div>
-    <div class="kpi k-low"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5" fill="currentColor" stroke="none"/></svg></div><div><div class="num" x-text="counts.low + counts.info">0</div><div class="lbl">Low / Info</div></div></div>
-    <div class="kpi k-run"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4l14 8-14 8V4z"/></svg></div><div><div class="num" x-text="actionsRan">0</div><div class="lbl">Actions ran</div></div></div>
-    <div class="kpi k-total"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19V9M10 19V5M16 19v-8M22 19H2"/></svg></div><div><div class="num" x-text="findings.length">0</div><div class="lbl">Findings</div></div></div>
+    <div class="kpi k-critical" :class="{'filter-on': filters.has('critical')}" @click="kpiGo('critical')" title="Filter critical findings"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg></div><div><div class="num" x-text="counts.critical">0</div><div class="lbl">Critical</div></div></div>
+    <div class="kpi k-high" :class="{'filter-on': filters.has('high')}" @click="kpiGo('high')" title="Filter high findings"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2.5 20h19L12 3z"/><path d="M12 10v4M12 17.5h.01"/></svg></div><div><div class="num" x-text="counts.high">0</div><div class="lbl">High</div></div></div>
+    <div class="kpi k-medium" :class="{'filter-on': filters.has('medium')}" @click="kpiGo('medium')" title="Filter medium findings"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg></div><div><div class="num" x-text="counts.medium">0</div><div class="lbl">Medium</div></div></div>
+    <div class="kpi k-low" :class="{'filter-on': filters.has('low') || filters.has('info')}" @click="kpiGo('low')" title="Filter low / info findings"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5" fill="currentColor" stroke="none"/></svg></div><div><div class="num" x-text="counts.low + counts.info">0</div><div class="lbl">Low / Info</div></div></div>
+    <div class="kpi k-run" @click="setView('decisions')" title="Open planner decisions"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4l14 8-14 8V4z"/></svg></div><div><div class="num" x-text="actionsRan">0</div><div class="lbl">Actions ran</div></div></div>
+    <div class="kpi k-total" @click="setView('findings')" title="Open findings"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19V9M10 19V5M16 19v-8M22 19H2"/></svg></div><div><div class="num" x-text="findings.length">0</div><div class="lbl">Findings</div></div></div>
   </div>
 
   <div class="content" :class="'view-' + view">
@@ -333,6 +353,7 @@ tbody tr.sel { background: rgba(101,81,243,.1); box-shadow: inset 3px 0 0 var(--
         <template x-for="s in severities" :key="s">
           <div class="chip" :class="['sev-' + s, {on: filters.has(s)}]" x-text="s" @click="toggleFilter(s)"></div>
         </template>
+        <button class="mini-btn" @click="exportCSV()" title="Export the currently filtered findings as CSV">Export CSV</button>
         <label class="search">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
           <input type="text" placeholder="Filter findings…" x-model="query">
@@ -393,10 +414,21 @@ tbody tr.sel { background: rgba(101,81,243,.1); box-shadow: inset 3px 0 0 var(--
         <div class="card-head"><h2>Planner decisions</h2><span class="count" x-text="decisions.length"></span></div>
         <div class="card-body">
           <template x-for="d in decisions.slice(0, 50)" :key="d._id">
-            <div class="dec-item">
-              <span class="v" :class="'v-' + d.Verdict" x-text="d.Verdict"></span>
-              <span class="who" x-text="d.Action"></span>
-              <span class="meta" x-text="d.backend === 'chooser' ? 'llm ' + (d.Score||0).toFixed(2) : (d.Score ? (d.Score).toFixed(2) : '') + (d.Revisit ? ' ↻' : '')"></span>
+            <div>
+              <div class="dec-item" @click="d._open = !d._open">
+                <span class="v" :class="'v-' + d.Verdict" x-text="d.Verdict"></span>
+                <span class="who" x-text="d.Action"></span>
+                <span class="meta" x-text="d.backend === 'chooser' ? 'llm ' + (d.Score||0).toFixed(2) : (d.Score ? (d.Score).toFixed(2) : '') + (d.Revisit ? ' ↻' : '')"></span>
+              </div>
+              <div class="dec-detail" x-show="d._open">
+                <template x-if="d.Missing && d.Missing.length">
+                  <div class="miss"><template x-for="m in d.Missing" :key="m"><span x-text="m"></span></template></div>
+                </template>
+                <template x-if="d.Evidence && Object.keys(d.Evidence).length">
+                  <template x-for="(v,k) in d.Evidence" :key="k"><div class="ev" x-text="k + ': ' + v"></div></template>
+                </template>
+                <div class="when" x-text="d.At ? new Date(d.At).toLocaleTimeString() : ''"></div>
+              </div>
             </div>
           </template>
           <div class="empty" style="padding:14px" x-show="!decisions.length">No decisions yet</div>
@@ -429,6 +461,10 @@ tbody tr.sel { background: rgba(101,81,243,.1); box-shadow: inset 3px 0 0 var(--
         <div class="d-type" x-text="selected.type"></div>
       </div>
       <div class="d-body">
+        <div style="display:flex;gap:8px;margin-bottom:18px">
+          <button class="mini-btn" @click="copyText(selected.evidence || selected.description || '')">Copy evidence</button>
+          <button class="mini-btn" @click="copyText(JSON.stringify(selected, null, 2))">Copy JSON</button>
+        </div>
         <dl class="kv">
           <dt>Confidence</dt><dd x-text="((selected.confidence||0)*100).toFixed(0) + '%'"></dd>
           <dt>CVSS</dt><dd x-text="selected.cvss ? selected.cvss.score.toFixed(1) + ' — ' + selected.cvss.vector : 'not scored'"></dd>
@@ -477,10 +513,40 @@ function scanApp() {
       setInterval(() => this.tick(), 1000);
     },
 
-    setView(v, ev) {
+    setView(v) {
       this.view = v;
-      document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
-      if (ev && ev.currentTarget) ev.currentTarget.classList.add('active');
+      document.querySelectorAll('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.view === v));
+    },
+
+    kpiGo(s) {
+      if (s === 'run') { this.setView('decisions'); return; }
+      this.setView('findings');
+      if (s === 'total') return;
+      const map = {low: ['low', 'info']};
+      const keys = map[s] || [s];
+      const allOn = keys.every(k => this.filters.has(k));
+      keys.forEach(k => { allOn ? this.filters.delete(k) : this.filters.add(k); });
+      this.filters = new Set(this.filters);
+    },
+
+    copyText(t) {
+      if (navigator.clipboard) navigator.clipboard.writeText(t || '');
+    },
+
+    exportCSV() {
+      const q = v => '"' + String(v ?? '').replace(/"/g, '""').replace(/\n/g, ' ') + '"';
+      const rows = [['severity','name','type','confidence','cvss','cvss_vector','source','evidence']];
+      this.visibleFindings.forEach(f => rows.push([
+        this.sev(f), f.name, f.type, ((f.confidence||0)*100).toFixed(0)+'%',
+        f.cvss ? f.cvss.score.toFixed(1) : '', f.cvss ? f.cvss.vector : '',
+        f._action || '', f.evidence || f.description || '',
+      ].map(q).join(',')));
+      const blob = new Blob([rows.join('\n')], {type: 'text/csv'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'nice-scan-findings.csv';
+      a.click();
+      URL.revokeObjectURL(a.href);
     },
 
     tick() {
