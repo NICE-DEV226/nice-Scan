@@ -272,6 +272,11 @@ func (b *Brain) Run(ctx context.Context) *Report {
 		b.renderKBSummary()
 	}
 
+	// Independent revalidation: replay the registered finding types once
+	// and downgrade whatever no longer reproduces. Runs before the report
+	// so every sink carries the verdict; a cancelled context skips it.
+	b.validateFindings(ctx)
+
 	return b.buildReport(step)
 }
 

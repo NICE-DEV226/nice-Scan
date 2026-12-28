@@ -78,6 +78,19 @@ func (kb *Knowledge) AddFinding(f Finding) {
 	kb.deriveCapabilities(f)
 }
 
+// UpdateFinding replaces the stored record sharing f's type|name key —
+// the revalidation pass uses it to fold a replay verdict back in. A key
+// that is not held is ignored rather than appended: the caller only ever
+// amends findings GetFindings just returned.
+func (kb *Knowledge) UpdateFinding(f Finding) {
+	kb.mu.Lock()
+	defer kb.mu.Unlock()
+	key := string(f.Type) + "|" + f.Name
+	if idx, ok := kb.findingIndex[key]; ok {
+		kb.findings[idx] = f
+	}
+}
+
 // deriveCapabilities flips has_* capabilities by keyword matching over the
 // finding text. Finding Name/Type/Description/Evidence routinely carry
 // remote-controlled content (introspection bodies, crawled URLs, page text,
