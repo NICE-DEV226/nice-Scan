@@ -198,6 +198,37 @@ type Decision struct {
 	Revisit bool
 }
 
+// PlanState is where an action stands in the planner's current view.
+type PlanState string
+
+const (
+	PlanPending  PlanState = "pending"         // runnable right now
+	PlanDone     PlanState = "done"            // dispatched, not revisit-eligible
+	PlanRevisit  PlanState = "revisit-pending" // ran once, evidence moved — eligible for its single second pass
+	PlanBlocked  PlanState = "blocked"         // requirements unmet
+	PlanWithheld PlanState = "withheld"        // runnable but destructive without consent
+)
+
+// PlanAction is one row of the plan snapshot: what the action needs, what
+// backs those needs, and where it stands. This is the contract a planner
+// backend (deterministic or LLM) reads — names and origins only, never
+// secrets or bodies.
+type PlanAction struct {
+	Name     string
+	State    PlanState
+	Score    float64
+	Requires []string
+	Missing  []string
+	Evidence map[string]string
+}
+
+// PlanSnapshot is the versioned export of planner state ("plan.v1").
+type PlanSnapshot struct {
+	Version string
+	Target  string
+	Actions []PlanAction
+}
+
 // ActionMetric is the per-action cost of a run: wall time and findings
 // produced. Paired with Decisions it separates "ran and found nothing"
 // (cheap, fine) from "ran and cost the budget" (worth revisiting).

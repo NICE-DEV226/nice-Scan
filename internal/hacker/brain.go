@@ -103,6 +103,10 @@ func (b *Brain) SetDestructive(allowed bool) {
 	b.planner.AllowDestructive(allowed)
 }
 
+// Snapshot exposes the live plan (plan.v1) for callers driving decisions
+// outside the run loop — tests, a planner backend, --explain.
+func (b *Brain) Snapshot() PlanSnapshot { return b.planner.Snapshot(b.kb) }
+
 func (b *Brain) noteWithheldChain(name string) {
 	for _, seen := range b.withheldChains {
 		if seen == name {

@@ -283,6 +283,49 @@ func (p *Planner) HasRemaining(kb *Knowledge) bool {
 	return false
 }
 
+// Snapshot exports the current plan as plan.v1: every registered action
+// with its state, score, unmet requirements and the origin backing each
+// satisfied one. This is the read contract for planner backends — the
+// deterministic scorer, a future LLM decider, or an operator's --explain.
+// It carries names and provenance only: no credentials, secrets or bodies
+// ever enter the snapshot.
+func (p *Planner) Snapshot(kb *Knowledge) PlanSnapshot {
+	if p == nil {
+		return PlanSnapshot{Version: "plan.v1"}
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	states := capStates(kb)
+	snap := PlanSnapshot{Version: "plan.v1", Target: kb.Target()}
+	for _, a := range p.actions {
+		meta := a.Metadata()
+		pa := PlanAction{
+			Name:     meta.Name,
+			Requires: append([]string(nil), meta.Requires...),
+			Score:    actionScore(meta, states),
+		}
+		pa.Missing, pa.Evidence = requireVerdicts(meta, states)
+
+		switch {
+		case p.done[meta.Name]:
+			if p.revisitEligible(meta, states, kb) {
+				pa.State = PlanRevisit
+			} else {
+				pa.State = PlanDone
+			}
+		case len(pa.Missing) == 0 && meta.Destructive && !p.destructive:
+			pa.State = PlanWithheld
+		case len(pa.Missing) == 0:
+			pa.State = PlanPending
+		default:
+			pa.State = PlanBlocked
+		}
+		snap.Actions = append(snap.Actions, pa)
+	}
+	return snap
+}
+
 // PendingDestructive lists consent-gated actions that are otherwise runnable
 // right now. The report prints them so a withheld module never vanishes
 // silently — the operator sees exactly what --destructive would unlock.

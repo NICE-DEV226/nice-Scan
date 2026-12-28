@@ -112,6 +112,13 @@ func (s *Service) Brain() *Brain { return s.brain }
 // Run executes the plan and returns the report. Nothing is rendered.
 func (s *Service) Run(ctx context.Context) *Report { return s.brain.Run(ctx) }
 
+// PlanSnapshot exports the planner's current state as plan.v1 — the read
+// contract a planner backend or an operator's explainer consumes. Safe to
+// call before, during (from another goroutine) or after a run.
+func (s *Service) PlanSnapshot() PlanSnapshot {
+	return s.brain.planner.Snapshot(s.brain.kb)
+}
+
 // RenderReport writes the human-readable report to w. Passing nil discards it.
 func (s *Service) RenderReport(r *Report, w io.Writer) {
 	s.brain.SetOutput(w)
