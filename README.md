@@ -265,6 +265,8 @@ A composite GitHub Action ships at the repo root (`action.yml`).
 | `--openapi <file>` | — | OpenAPI 3.x spec (JSON/YAML) — declared paths become scan probes for SPA/API coverage. Read-only methods only (GET/HEAD/OPTIONS); path params → `1`, required query params → `test`; capped at 150 probes |
 | `-v, --verbose` | `false` | Verbose output |
 | `--destructive` | `false` | **Consent to state-modifying actions** (login spray, role tamper, registration, discovered-credential attempts). Required to enable them; targets must be authorized |
+| `--ui` | `false` | `hack` only — serve a live dashboard on `127.0.0.1` (ephemeral port): findings, planner decisions and coverage stream over SSE while the run proceeds |
+| `--agent` | `false` | `hack` only — let an LLM backend pick the next action from the sanitized plan view (`NICE_SCAN_AGENT_PROVIDER`/`_MODEL`, provider API key env); falls back to the deterministic scorer on any failure |
 | `--no-update-check` | `false` | Disable the automatic new-release check (also `NICE_SCAN_NO_UPDATE_CHECK=1`) |
 | `--version` | — | Print the version |
 
