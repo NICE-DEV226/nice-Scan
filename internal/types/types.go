@@ -114,6 +114,23 @@ type Finding struct {
 	Prov *Provenance `json:"prov,omitempty"`
 }
 
+// MergeFinding folds a repeat report of the same finding into the record
+// already held. Evidence accumulates (it is per-probe text), confidence
+// takes the max, and provenance merges by rank so the probe that actually
+// proved the finding keeps its identity instead of being overwritten by
+// whichever duplicate arrived second. Shared by the engine's batch dedup
+// and the hacker knowledge base so both sinks merge identically.
+func MergeFinding(existing, incoming Finding) Finding {
+	if existing.Evidence != incoming.Evidence {
+		existing.Evidence = existing.Evidence + " | " + incoming.Evidence
+	}
+	if incoming.Confidence > existing.Confidence {
+		existing.Confidence = incoming.Confidence
+	}
+	existing.Prov = MergeProvenance(existing.Prov, incoming.Prov)
+	return existing
+}
+
 type Config struct {
 	Targets         []string
 	Workers         int

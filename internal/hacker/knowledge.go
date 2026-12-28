@@ -12,6 +12,10 @@ type Knowledge struct {
 	target       string
 	capabilities []Capability
 	findings     []Finding
+	// findingIndex maps the dedupe key (type|name) to the findings slice
+	// position, so a repeat report merges in place instead of appending a
+	// duplicate. Revisit passes and spawned actions make repeats routine.
+	findingIndex map[string]int
 	credentials  []Credential
 	// discoveredCreds are login PAIRS (user+pass together in one body) the
 	// crawl / JS scan harvested from the target itself. They are candidates,
@@ -50,6 +54,7 @@ func NewKnowledge(target string) *Knowledge {
 		parentURLs:    make(map[string]string),
 		checkedPaths:  make(map[string]bool),
 		probed:        make(map[string]bool),
+		findingIndex:  make(map[string]int),
 		sourceMapRefs: make(map[string]string),
 		Session:       NewSessionManager(),
 		ReportDir:     NewReportDir(target),
@@ -59,6 +64,16 @@ func NewKnowledge(target string) *Knowledge {
 func (kb *Knowledge) AddFinding(f Finding) {
 	kb.mu.Lock()
 	defer kb.mu.Unlock()
+	key := string(f.Type) + "|" + f.Name
+	if idx, ok := kb.findingIndex[key]; ok {
+		// Same type+name reported again (a revisit pass, a spawned probe,
+		// two actions agreeing): fold it into the held record — evidence
+		// concatenates, confidence/provenance keep the stronger claim.
+		kb.findings[idx] = types.MergeFinding(kb.findings[idx], f)
+		kb.deriveCapabilities(kb.findings[idx])
+		return
+	}
+	kb.findingIndex[key] = len(kb.findings)
 	kb.findings = append(kb.findings, f)
 	kb.deriveCapabilities(f)
 }

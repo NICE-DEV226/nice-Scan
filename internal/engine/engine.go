@@ -209,11 +209,12 @@ func (s *Scanner) Baseline(ctx context.Context, target string) (*types.Result, [
 	byName := make(map[string]types.Finding, len(findings))
 	var merged []types.Finding
 	for _, f := range findings {
-		if existing, ok := byName[f.Name]; ok {
-			byName[f.Name] = mergeFinding(existing, f)
+		key := string(f.Type) + "|" + f.Name
+		if existing, ok := byName[key]; ok {
+			byName[key] = mergeFinding(existing, f)
 			continue
 		}
-		byName[f.Name] = f
+		byName[key] = f
 		merged = append(merged, f)
 	}
 	res.Findings = merged
@@ -485,7 +486,10 @@ func (s *Scanner) ScanStream(ctx context.Context, targets []string, events chan<
 			stampProvenance(res.Request, res.Response, findings, baselineSig)
 			res.Findings = findings
 			for _, f := range findings {
-				key := f.Name
+				// Type|Name, not Name alone: two finding classes can share
+				// a headline ("exposed") while describing different
+				// weaknesses — they must not fold into one record.
+				key := string(f.Type) + "|" + f.Name
 				if existing, ok := findingMap[key]; ok {
 					findingMap[key] = mergeFinding(existing, f)
 				} else {
@@ -516,10 +520,11 @@ func (s *Scanner) ScanStream(ctx context.Context, targets []string, events chan<
 	// server that still ENABLES TLS 1.0/1.1 is invisible to the analyzer.
 	// Probe each HTTPS target once, explicitly downgrading the handshake.
 	for _, f := range s.legacyTLSFindings(ctx, targets) {
-		if _, dup := findingMap[f.Name]; dup {
+		key := string(f.Type) + "|" + f.Name
+		if _, dup := findingMap[key]; dup {
 			continue
 		}
-		findingMap[f.Name] = f
+		findingMap[key] = f
 		allFindings = append(allFindings, f)
 	}
 
@@ -746,18 +751,9 @@ func stampProvenance(req *types.Request, resp *types.Response, findings []types.
 	}
 }
 
-// mergeFinding folds a repeat report of the same finding name into the record
-// already held. Evidence accumulates (it is per-probe text), confidence takes
-// the max, and provenance merges by rank so the probe that actually proved the
-// finding keeps its identity instead of being overwritten by whichever
-// duplicate arrived second.
+// mergeFinding delegates to types.MergeFinding — the merge rule is shared
+// with the hacker knowledge base so a duplicate folds identically in both
+// sinks.
 func mergeFinding(existing, incoming types.Finding) types.Finding {
-	if existing.Evidence != incoming.Evidence {
-		existing.Evidence = existing.Evidence + " | " + incoming.Evidence
-	}
-	if incoming.Confidence > existing.Confidence {
-		existing.Confidence = incoming.Confidence
-	}
-	existing.Prov = types.MergeProvenance(existing.Prov, incoming.Prov)
-	return existing
+	return types.MergeFinding(existing, incoming)
 }
