@@ -176,20 +176,34 @@ const (
 // capability to the origin that backs it, so a reader sees not just THAT an
 // action ran but on whose word (verified evidence vs remote-text hint).
 type Decision struct {
-	Action   string            `json:"action"`
-	Verdict  DecisionVerdict   `json:"verdict"`
-	Missing  []string          `json:"missing,omitempty"`
-	Evidence map[string]string `json:"evidence,omitempty"`
-	At       time.Time         `json:"at"`
+	Action   string
+	Verdict  DecisionVerdict
+	Missing  []string
+	Evidence map[string]string
+	At       time.Time
 }
 
 // ActionMetric is the per-action cost of a run: wall time and findings
 // produced. Paired with Decisions it separates "ran and found nothing"
 // (cheap, fine) from "ran and cost the budget" (worth revisiting).
 type ActionMetric struct {
-	Action   string        `json:"action"`
-	Duration time.Duration `json:"duration"`
-	Findings int           `json:"findings"`
+	Action   string
+	Duration time.Duration
+	Findings int
+}
+
+// Coverage is the honest ledger of what the run actually probed — counts
+// per surface class, derived from executed requests only. It answers the
+// question every scanner report dodges: "what was NOT tested?" A consumer
+// can diff discovered surface (endpoints, pages) against probed surface
+// and see the gaps instead of trusting a step count.
+type Coverage struct {
+	Pages     int // distinct pages the crawler fetched
+	Endpoints int // distinct endpoints recorded in the knowledge base
+	JSFiles   int // script URLs queued for analysis
+	Paths     int // fuzz paths that received a response
+	Params    int // parameter probes that received a response
+	Checked   int // URLs the dedup ledger refused to re-probe
 }
 
 type Report struct {
@@ -213,4 +227,6 @@ type Report struct {
 	Decisions []Decision
 	// Metrics records per-action cost for every executed step, in order.
 	Metrics []ActionMetric
+	// Coverage summarizes the probed surface at report time.
+	Coverage Coverage
 }

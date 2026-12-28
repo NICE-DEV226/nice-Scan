@@ -186,6 +186,7 @@ code { font-size: .92em; background: var(--accent-soft); padding: 0 4px; }
     <div><dt>Duration</dt><dd>` + fmt.Sprintf("%.0fs", r.Duration.Seconds()) + `</dd></div>
     <div><dt>Steps executed</dt><dd>` + fmt.Sprintf("%d", r.Steps) + `</dd></div>
     <div><dt>Risk score</dt><dd class="dd-risk-` + riskClass(r.RiskScore) + `">` + fmt.Sprintf("%.1f / 10", r.RiskScore) + `</dd></div>
+    <div><dt>Coverage</dt><dd>` + fmt.Sprintf("%d pages · %d endpoints · %d paths · %d params", r.Coverage.Pages, r.Coverage.Endpoints, r.Coverage.Paths, r.Coverage.Params) + `</dd></div>
   </dl>
 </div>
 

@@ -361,6 +361,7 @@ func (b *Brain) buildReport(steps int) *Report {
 		PendingDestructive: b.pendingWithheld(),
 		Decisions:          b.planner.Finish(b.kb),
 		Metrics:            b.metrics,
+		Coverage:           b.kb.Coverage(),
 	}
 }
 
@@ -470,6 +471,8 @@ func (b *Brain) RenderReport(report *Report) {
 		{"Duration", fmt.Sprintf("%.0fs", report.Duration.Seconds())},
 		{"Steps", fmt.Sprintf("%d", report.Steps)},
 		{"Risk Score", fmt.Sprintf("%.1f/10", report.RiskScore)},
+		{"Surface", fmt.Sprintf("%d pages · %d endpoints · %d paths · %d params probed",
+			report.Coverage.Pages, report.Coverage.Endpoints, report.Coverage.Paths, report.Coverage.Params)},
 	}
 	for _, r := range rows {
 		b.printf("  %s %s\n", styleLabel.Render(r[0]), styleValue.Render(r[1]))

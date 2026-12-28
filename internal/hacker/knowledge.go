@@ -29,6 +29,11 @@ type Knowledge struct {
 	chainSteps      []ChainStep
 	parentURLs      map[string]string
 	checkedPaths    map[string]bool
+	// probed is the coverage ledger: "kind|key" entries for probe classes
+	// the checkedPaths dedup does not model (parameter probes). Written
+	// only after a request actually received a response — an attempted
+	// probe that errored is not coverage.
+	probed map[string]bool
 	// sourceMapRefs maps a crawler-discovered script reference to the map
 	// URL that script declares via `//# sourceMappingURL=`. Populated by
 	// the JS secret scan (which already has the body in memory) and read
@@ -44,6 +49,7 @@ func NewKnowledge(target string) *Knowledge {
 		target:        target,
 		parentURLs:    make(map[string]string),
 		checkedPaths:  make(map[string]bool),
+		probed:        make(map[string]bool),
 		sourceMapRefs: make(map[string]string),
 		Session:       NewSessionManager(),
 		ReportDir:     NewReportDir(target),
@@ -358,6 +364,43 @@ func (kb *Knowledge) IsChecked(path string) bool {
 	kb.mu.RLock()
 	defer kb.mu.RUnlock()
 	return kb.checkedPaths[path]
+}
+
+// MarkProbed records that a probe of the given kind ("path", "param", …)
+// received a response. Coverage counts only what the wire confirmed.
+func (kb *Knowledge) MarkProbed(kind, key string) {
+	kb.mu.Lock()
+	defer kb.mu.Unlock()
+	kb.probed[kind+"|"+key] = true
+}
+
+func (kb *Knowledge) probedCount(kind string) int {
+	kb.mu.RLock()
+	defer kb.mu.RUnlock()
+	prefix := kind + "|"
+	n := 0
+	for k := range kb.probed {
+		if strings.HasPrefix(k, prefix) {
+			n++
+		}
+	}
+	return n
+}
+
+// Coverage snapshots the probed surface for the report. Derived from
+// executed state only — nothing here is a plan or an intention.
+func (kb *Knowledge) Coverage() Coverage {
+	kb.mu.RLock()
+	checked := len(kb.checkedPaths)
+	kb.mu.RUnlock()
+	return Coverage{
+		Pages:     len(kb.GetPages()),
+		Endpoints: len(kb.GetEndpoints()),
+		JSFiles:   len(kb.GetJSScripts()),
+		Paths:     kb.probedCount("path"),
+		Params:    kb.probedCount("param"),
+		Checked:   checked,
+	}
 }
 
 func (kb *Knowledge) SetParentURL(child, parent string) {

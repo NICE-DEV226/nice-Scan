@@ -203,6 +203,7 @@ func (a *FuzzAction) Execute(ctx context.Context, target string, kb *Knowledge, 
 		if err != nil {
 			continue
 		}
+		kb.MarkProbed("path", u)
 
 		if control.matches(resp) {
 			// The target answers this path exactly like a non-existent
@@ -280,6 +281,7 @@ func (a *FuzzAction) Execute(ctx context.Context, target string, kb *Knowledge, 
 			if err != nil {
 				continue
 			}
+			kb.MarkProbed("param", paramURL)
 
 			if resp.StatusCode == 200 && len(resp.Body) > 50 &&
 				changedMaterially(resp, home) && !home.matches(resp) {
