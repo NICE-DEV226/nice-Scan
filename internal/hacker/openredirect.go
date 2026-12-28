@@ -40,6 +40,26 @@ var redirectParams = []string{
 	"destination", "target", "goto", "to", "r", "u", "view", "out",
 }
 
+// locationTargetsCanary reports whether a Location header value resolves
+// to the canary host — absolute (https://canary/…), protocol-relative
+// (//canary/…), or host-relative. A relative path that merely contains
+// the canary string inside its query resolves to the page's own host and
+// is correctly rejected.
+func locationTargetsCanary(pageURL, loc, canaryHost string) bool {
+	if loc == "" {
+		return false
+	}
+	base, err := url.Parse(pageURL)
+	if err != nil {
+		return false
+	}
+	target, err := base.Parse(loc)
+	if err != nil {
+		return false
+	}
+	return target.Host == canaryHost || strings.HasSuffix(target.Host, "."+canaryHost)
+}
+
 // openRedirectCap bounds total probes per run: 3 pages × 18 params is
 // already 54 requests — enough signal without a crawl-scale burst.
 const openRedirectCap = 54
@@ -95,7 +115,13 @@ func (a *OpenRedirectAction) Execute(ctx context.Context, target string, kb *Kno
 				continue
 			}
 			loc := resp.Headers.Get("Location")
-			if !strings.Contains(loc, canaryHost) {
+			// The redirect target must actually BE the canary host. A
+			// same-origin 3xx (trailing-slash normalization, locale
+			// prefixes) can echo the canary URL-encoded inside its own
+			// query — Contains() on the raw header counts that as a
+			// hit. Resolve the Location against the page URL and
+			// compare hosts instead.
+			if !locationTargetsCanary(page.URL, loc, canaryHost) {
 				continue
 			}
 			key := param + "|" + page.URL
