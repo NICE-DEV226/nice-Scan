@@ -340,7 +340,12 @@ func looksLikeHTMLDocument(body []byte) bool {
 	if bytes.HasPrefix(lower, []byte("<!doctype html")) || bytes.HasPrefix(lower, []byte("<html")) {
 		return true
 	}
-	return bytes.Contains(lower, []byte("<html")) && bytes.Contains(lower, []byte("<head"))
+	// The document must *open* with markup. A JS bundle can embed an
+	// HTML string literal (ad templates, email previews) inside its
+	// first KB — Contains() alone then misclassifies real JavaScript
+	// as an HTML fallback and skips the whole asset.
+	return len(trimmed) > 0 && trimmed[0] == '<' &&
+		bytes.Contains(lower, []byte("<html")) && bytes.Contains(lower, []byte("<head"))
 }
 
 // findSourceMappingURL extracts the map reference a bundle declares. The

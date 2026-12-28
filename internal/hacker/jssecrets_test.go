@@ -123,6 +123,13 @@ func TestLooksLikeHTMLDocument(t *testing.T) {
 	if looksLikeHTMLDocument([]byte(`var a=1;console.log("ok")`)) {
 		t.Error("JavaScript must not be classified as HTML")
 	}
+	// A bundle embedding an HTML string literal (ad template) inside
+	// its first KB is still JavaScript — only a document that *opens*
+	// with markup is an HTML fallback.
+	js := `(self.webpackChunk_N_E=[]).push([[1],{a:()=>{let h='<!doctype html><html><head><style>x{}</style></head><body></body></html>'}}])`
+	if looksLikeHTMLDocument([]byte(js)) {
+		t.Error("JS bundle with embedded HTML literal must not be classified as HTML")
+	}
 }
 
 func TestJSSecretsScansTheBundleItResolved(t *testing.T) {
