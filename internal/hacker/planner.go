@@ -104,6 +104,18 @@ func (p *Planner) RecordDecision(d Decision) {
 	p.trace = append(p.trace, d)
 }
 
+// LastDecision returns the most recent trace entry — the ran verdict a
+// dispatch just recorded — so the brain can stream it live without
+// reaching into the trace.
+func (p *Planner) LastDecision() (Decision, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.trace) == 0 {
+		return Decision{}, false
+	}
+	return p.trace[len(p.trace)-1], true
+}
+
 // ActionRequirementsMet implements the capability gating for an action:
 // ordinary actions run on any known capability (hints included — they may
 // guide read-only same-target probing), while sensitive actions (credential

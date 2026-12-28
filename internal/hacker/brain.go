@@ -52,6 +52,9 @@ type Brain struct {
 	// only NAMES an action; eligibility, consent, revisit bounds and the
 	// trace all stay in the planner. nil = deterministic order.
 	chooser Chooser
+	// eventSink fans observable run moments out to a live consumer (the
+	// --ui dashboard). Nil in every non-UI run.
+	eventSink func(Event)
 }
 
 func NewBrain(target string, client *transport.Client, actions ...Action) *Brain {
@@ -184,6 +187,7 @@ func (b *Brain) Run(ctx context.Context) *Report {
 				output.FaintStyle.Render("└"),
 				output.MutedStyle.Render("session replay enabled — probes ride the proven identity"),
 			)
+			b.emit(Event{Kind: EventSession, Detail: "session replay enabled"})
 		}
 
 		chainActions := b.chainer.DetectAndExecute(ctx, b.target, b.kb, b.client)
@@ -201,21 +205,26 @@ func (b *Brain) Run(ctx context.Context) *Report {
 			step++
 			meta := ca.Metadata()
 			b.renderProgress(step, meta.Name, meta.Description, 0)
+			b.emit(Event{Kind: EventActionStart, Action: meta.Name, Detail: meta.Description})
 			start := time.Now()
 			result := ca.Execute(ctx, b.target, b.kb, b.client)
+			dur := time.Since(start)
 			b.metrics = append(b.metrics, ActionMetric{
 				Action:   meta.Name,
-				Duration: time.Since(start),
+				Duration: dur,
 				Findings: len(result.Findings),
 			})
-			b.planner.RecordDecision(Decision{
-				Action:  meta.Name,
-				Verdict: DecisionRan,
-			})
+			d := Decision{Action: meta.Name, Verdict: DecisionRan}
+			b.planner.RecordDecision(d)
+			b.emit(Event{Kind: EventDecision, Decision: &d})
+			b.emit(Event{Kind: EventActionDone, Action: meta.Name, Duration: dur, Count: len(result.Findings)})
 			for _, f := range result.Findings {
 				b.kb.AddFinding(f)
 				b.renderFinding(f)
+				fc := f
+				b.emit(Event{Kind: EventFinding, Action: meta.Name, Finding: &fc})
 			}
+			b.emit(Event{Kind: EventCoverage, Coverage: covPtr(b.kb.Coverage())})
 			b.println()
 		}
 
@@ -227,10 +236,18 @@ func (b *Brain) Run(ctx context.Context) *Report {
 		if action == nil {
 			break
 		}
+		// The dispatch verdict (score, evidence origins, backend) was
+		// recorded inside the planner — stream it before execution so
+		// the UI shows WHY this action went next, not just THAT it did.
+		if d, ok := b.planner.LastDecision(); ok {
+			dc := d
+			b.emit(Event{Kind: EventDecision, Decision: &dc})
+		}
 
 		step++
 		meta := action.Metadata()
 		b.renderProgress(step, meta.Name, meta.Description, 0)
+		b.emit(Event{Kind: EventActionStart, Action: meta.Name, Detail: meta.Description})
 
 		select {
 		case <-ctx.Done():
@@ -241,23 +258,30 @@ func (b *Brain) Run(ctx context.Context) *Report {
 
 		start := time.Now()
 		result := action.Execute(ctx, b.target, b.kb, b.client)
+		dur := time.Since(start)
 		b.metrics = append(b.metrics, ActionMetric{
 			Action:   meta.Name,
-			Duration: time.Since(start),
+			Duration: dur,
 			Findings: len(result.Findings),
 		})
+		b.emit(Event{Kind: EventActionDone, Action: meta.Name, Duration: dur, Count: len(result.Findings)})
 
 		for _, f := range result.Findings {
 			b.kb.AddFinding(f)
 			b.renderFinding(f)
+			fc := f
+			b.emit(Event{Kind: EventFinding, Action: meta.Name, Finding: &fc})
 		}
 
 		for _, newAction := range result.Actions {
 			b.planner.AddAction(newAction)
-			b.planner.RecordDecision(Decision{
+			d := Decision{
 				Action:  newAction.Metadata().Name,
 				Verdict: DecisionSpawned,
-			})
+			}
+			b.planner.RecordDecision(d)
+			dc := d
+			b.emit(Event{Kind: EventDecision, Decision: &dc})
 			note := ""
 			if newAction.Metadata().Destructive && !b.destructive {
 				note = " · withheld: run with --destructive"
@@ -269,6 +293,7 @@ func (b *Brain) Run(ctx context.Context) *Report {
 			)
 		}
 
+		b.emit(Event{Kind: EventCoverage, Coverage: covPtr(b.kb.Coverage())})
 		b.renderKBSummary()
 	}
 
