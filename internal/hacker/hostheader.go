@@ -78,7 +78,7 @@ func (a *HostHeaderAction) Execute(ctx context.Context, target string, kb *Knowl
 			resp, err := client.Do(cctx, &types.Request{
 				Method:  "GET",
 				URL:     page.URL,
-				Headers: map[string]string{hdr: value},
+				Headers: kb.WithAuth(map[string]string{hdr: value}),
 			})
 			cancel()
 			if err != nil || resp == nil {

@@ -16,6 +16,25 @@ type runState struct {
 	gradeSig string
 	creds    int
 	sessions int
+	// armed records whether a proven session identity existed at dispatch
+	// time. kb.sessions stays empty in practice (AddSession has no
+	// callers), so the session signal is the verified auth capabilities
+	// plus the live SessionManager — not a slice length.
+	armed bool
+}
+
+// sessionArmed reports whether the run holds a proven identity: a
+// verified admin/session capability, a verified token, or live material
+// in the SessionManager (cookies from a differential-confirmed login,
+// a validated JWT). Hints don't count — revisiting on unproven auth
+// would replay probes against a session that may not exist.
+func sessionArmed(kb *Knowledge) bool {
+	if kb.HasVerifiedCapability("has_admin_session") ||
+		kb.HasVerifiedCapability("has_token") ||
+		kb.Session.HasSession() {
+		return true
+	}
+	return false
 }
 
 type Planner struct {
@@ -191,7 +210,12 @@ func (p *Planner) revisitEligible(meta ActionMetadata, states map[string]string,
 	if st.gradeSig != gradeSignature(meta.Requires, states) {
 		return true
 	}
-	return len(kb.GetCredentials()) > st.creds || len(kb.GetSessions()) > st.sessions
+	if len(kb.GetCredentials()) > st.creds || len(kb.GetSessions()) > st.sessions {
+		return true
+	}
+	// A session landing after the first pass is the strongest revisit
+	// signal there is: the same probes now ride proven auth.
+	return sessionArmed(kb) && !st.armed
 }
 
 func (p *Planner) NextAction(kb *Knowledge) Action {
@@ -245,6 +269,7 @@ func (p *Planner) NextAction(kb *Knowledge) Action {
 		gradeSig: gradeSignature(meta.Requires, states),
 		creds:    len(kb.GetCredentials()),
 		sessions: len(kb.GetSessions()),
+		armed:    sessionArmed(kb),
 	}
 	_, evidence := requireVerdicts(meta, states)
 	p.trace = append(p.trace, Decision{

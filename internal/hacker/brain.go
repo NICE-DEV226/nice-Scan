@@ -45,6 +45,9 @@ type Brain struct {
 	withheldChains []string
 	// metrics is the per-action cost ledger, in dispatch order.
 	metrics []ActionMetric
+	// sessionReplay latches once the transport jar is armed for the rest
+	// of the run — set on the first loop that sees proven auth.
+	sessionReplay bool
 }
 
 func NewBrain(target string, client *transport.Client, actions ...Action) *Brain {
@@ -142,6 +145,20 @@ func (b *Brain) Run(ctx context.Context) *Report {
 			b.println(styleYellow.Render("\n  interrupted by operator"))
 			return b.buildReport(step)
 		default:
+		}
+
+		// Session replay: once a login or validated token is PROVEN, the
+		// transport jar stays armed for the rest of the run — revisits
+		// and late actions then probe the authenticated surface instead
+		// of the anonymous shell. The store is origin-strict, so the
+		// session cannot leak to a sibling host.
+		if !b.sessionReplay && sessionArmed(b.kb) {
+			b.client.SetSessionCookies(true)
+			b.sessionReplay = true
+			b.printf("  %s %s\n",
+				output.FaintStyle.Render("└"),
+				output.MutedStyle.Render("session replay enabled — probes ride the proven identity"),
+			)
 		}
 
 		chainActions := b.chainer.DetectAndExecute(ctx, b.target, b.kb, b.client)

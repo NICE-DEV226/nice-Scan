@@ -81,6 +81,7 @@ func (a *OpenRedirectAction) Execute(ctx context.Context, target string, kb *Kno
 			resp, err := client.Do(cctx, &types.Request{
 				Method:     "GET",
 				URL:        probe.String(),
+				Headers:    kb.WithAuth(nil),
 				NoRedirect: true, // the 3xx Location IS the evidence
 			})
 			cancel()

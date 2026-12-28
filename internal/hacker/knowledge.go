@@ -519,6 +519,40 @@ func (kb *Knowledge) GetChainSteps() []ChainStep {
 	return out
 }
 
+// AuthHeaders returns the request headers carrying this run's proven
+// session identity — currently the active validated JWT as Bearer.
+// Cookie sessions ride the transport jar (SetSessionCookies) and need
+// nothing here. Returns nil when no identity was proven: an anonymous
+// probe must stay anonymous rather than send a stale or forged token.
+func (kb *Knowledge) AuthHeaders() map[string]string {
+	tok := kb.Session.GetActiveJWT()
+	if tok == "" {
+		return nil
+	}
+	return map[string]string{"Authorization": "Bearer " + tok}
+}
+
+// WithAuth merges a request's own headers with the proven session
+// identity. Session headers win over probe-supplied ones — a revisit is
+// precisely the pass meant to run AS the captured identity.
+func (kb *Knowledge) WithAuth(h map[string]string) map[string]string {
+	auth := kb.AuthHeaders()
+	if auth == nil {
+		return h
+	}
+	if h == nil {
+		return auth
+	}
+	out := make(map[string]string, len(h)+len(auth))
+	for k, v := range h {
+		out[k] = v
+	}
+	for k, v := range auth {
+		out[k] = v
+	}
+	return out
+}
+
 func (kb *Knowledge) Target() string {
 	return kb.target
 }

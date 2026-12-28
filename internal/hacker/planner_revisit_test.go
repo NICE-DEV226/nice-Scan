@@ -67,6 +67,45 @@ func TestRevisitTriggersOnNewCredential(t *testing.T) {
 	}
 }
 
+func TestRevisitTriggersOnProvenSession(t *testing.T) {
+	kb := NewKnowledge("https://target.test")
+
+	a := &traceAction{meta: ActionMetadata{
+		Name: "SessionProbe", Priority: 1, Revisitable: true,
+	}}
+	p := NewPlanner(a)
+
+	if p.NextAction(kb) == nil {
+		t.Fatal("first dispatch must happen")
+	}
+	if got := p.NextAction(kb); got != nil {
+		t.Fatalf("anonymous run must not revisit, got %v", got)
+	}
+
+	// A validated JWT lands in the SessionManager — the armed signal.
+	kb.Session.SetActiveJWT("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig")
+	if got := p.NextAction(kb); got == nil {
+		t.Fatal("proven session identity must re-open a Revisitable action")
+	}
+}
+
+func TestHintAuthDoesNotArmRevisit(t *testing.T) {
+	kb := NewKnowledge("https://target.test")
+	kb.AddCapability(Capability{Name: "has_token", Origin: OriginHint})
+
+	a := &traceAction{meta: ActionMetadata{
+		Name: "SessionProbe", Priority: 1, Revisitable: true,
+	}}
+	p := NewPlanner(a)
+
+	if p.NextAction(kb) == nil {
+		t.Fatal("first dispatch must happen")
+	}
+	if got := p.NextAction(kb); got != nil {
+		t.Fatalf("hint-grade auth must not trigger revisit, got %v", got)
+	}
+}
+
 func TestNonRevisitableNeverReplays(t *testing.T) {
 	kb := NewKnowledge("https://target.test")
 	a := &traceAction{meta: ActionMetadata{Name: "Once", Priority: 1}}

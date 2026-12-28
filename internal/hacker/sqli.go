@@ -130,7 +130,7 @@ func (a *SQLiAction) Execute(ctx context.Context, target string, kb *Knowledge, 
 		}
 
 		benURL := setQueryParam(pt.url, pt.param, "1")
-		baseResp, err := client.Do(ctx, &types.Request{Method: "GET", URL: benURL})
+		baseResp, err := client.Do(ctx, &types.Request{Method: "GET", URL: benURL, Headers: kb.WithAuth(nil)})
 		if err != nil || baseResp == nil {
 			continue
 		}
@@ -138,7 +138,7 @@ func (a *SQLiAction) Execute(ctx context.Context, target string, kb *Knowledge, 
 
 		// ── A. error-surface probes (read-only, baseline-controlled) ──
 		for _, ev := range sqliErrorValues {
-			r, err := client.Do(ctx, &types.Request{Method: "GET", URL: setQueryParam(pt.url, pt.param, ev)})
+			r, err := client.Do(ctx, &types.Request{Method: "GET", URL: setQueryParam(pt.url, pt.param, ev), Headers: kb.WithAuth(nil)})
 			if err != nil || r == nil {
 				continue
 			}
@@ -166,8 +166,8 @@ func (a *SQLiAction) Execute(ctx context.Context, target string, kb *Knowledge, 
 		// ── B. boolean-differential pairs, replay-gated ─────────────────
 		confirmed := false
 		for _, pr := range sqliBooleanPairs {
-			rT1, err1 := client.Do(ctx, &types.Request{Method: "GET", URL: setQueryParam(pt.url, pt.param, pr.t)})
-			rF1, errF1 := client.Do(ctx, &types.Request{Method: "GET", URL: setQueryParam(pt.url, pt.param, pr.f)})
+			rT1, err1 := client.Do(ctx, &types.Request{Method: "GET", URL: setQueryParam(pt.url, pt.param, pr.t), Headers: kb.WithAuth(nil)})
+			rF1, errF1 := client.Do(ctx, &types.Request{Method: "GET", URL: setQueryParam(pt.url, pt.param, pr.f), Headers: kb.WithAuth(nil)})
 			if err1 != nil || errF1 != nil || rT1 == nil || rF1 == nil {
 				continue
 			}
@@ -185,8 +185,8 @@ func (a *SQLiAction) Execute(ctx context.Context, target string, kb *Knowledge, 
 			}
 
 			// Stability replay: the differential must reproduce.
-			rT2, e2 := client.Do(ctx, &types.Request{Method: "GET", URL: setQueryParam(pt.url, pt.param, pr.t)})
-			rF2, eF2 := client.Do(ctx, &types.Request{Method: "GET", URL: setQueryParam(pt.url, pt.param, pr.f)})
+			rT2, e2 := client.Do(ctx, &types.Request{Method: "GET", URL: setQueryParam(pt.url, pt.param, pr.t), Headers: kb.WithAuth(nil)})
+			rF2, eF2 := client.Do(ctx, &types.Request{Method: "GET", URL: setQueryParam(pt.url, pt.param, pr.f), Headers: kb.WithAuth(nil)})
 			if e2 != nil || eF2 != nil || rT2 == nil || rF2 == nil {
 				continue
 			}
@@ -238,7 +238,7 @@ func (a *SQLiAction) Execute(ctx context.Context, target string, kb *Knowledge, 
 		if !confirmed {
 			for _, tv := range sqliTimeValues {
 				r1, err := client.Do(ctx, &types.Request{
-					Method: "GET", URL: setQueryParam(pt.url, pt.param, tv)})
+					Method: "GET", URL: setQueryParam(pt.url, pt.param, tv), Headers: kb.WithAuth(nil)})
 				if err != nil || r1 == nil {
 					continue
 				}
@@ -247,7 +247,7 @@ func (a *SQLiAction) Execute(ctx context.Context, target string, kb *Knowledge, 
 				}
 				// confirm with a second delayed sample; 2/2 or discard
 				r2, err2 := client.Do(ctx, &types.Request{
-					Method: "GET", URL: setQueryParam(pt.url, pt.param, tv)})
+					Method: "GET", URL: setQueryParam(pt.url, pt.param, tv), Headers: kb.WithAuth(nil)})
 				if err2 != nil || r2 == nil {
 					continue
 				}

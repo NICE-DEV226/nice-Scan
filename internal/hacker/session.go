@@ -75,7 +75,7 @@ func (sm *SessionManager) GetActiveJWT() string {
 func (sm *SessionManager) HasSession() bool {
 	sm.mu.RLock()
 	defer sm.mu.RUnlock()
-	return len(sm.cookies) > 0 || len(sm.tokens) > 0
+	return len(sm.cookies) > 0 || len(sm.tokens) > 0 || sm.activeJWT != ""
 }
 
 func (sm *SessionManager) Apply(req *http.Request) {

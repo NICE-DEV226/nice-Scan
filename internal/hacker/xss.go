@@ -58,7 +58,7 @@ func (a *XSSAction) Execute(ctx context.Context, target string, kb *Knowledge, c
 		default:
 		}
 
-		reflectedParams := findReflectedParams(ctx, client, page.URL)
+		reflectedParams := findReflectedParams(ctx, client, kb, page.URL)
 		if len(reflectedParams) == 0 {
 			continue
 		}
@@ -91,8 +91,9 @@ func (a *XSSAction) Execute(ctx context.Context, target string, kb *Knowledge, c
 				// verdict could ever fire on real reflection points.
 				testURL := setQueryParam(page.URL, param, vp.Value)
 				resp, err := client.Do(ctx, &types.Request{
-					Method: "GET",
-					URL:    testURL,
+					Method:  "GET",
+					URL:     testURL,
+					Headers: kb.WithAuth(nil),
 				})
 				if err != nil {
 					continue
@@ -246,7 +247,7 @@ func (a *XSSExploitAction) Execute(ctx context.Context, target string, kb *Knowl
 // across concurrent actions. Existing query parameters are preserved (a
 // rebuilt query string dropping state params is what made the boolean
 // oracle flip endpoints offline — see setQueryParam in sqli.go).
-func findReflectedParams(ctx context.Context, client *transport.Client, pageURL string) []string {
+func findReflectedParams(ctx context.Context, client *transport.Client, kb *Knowledge, pageURL string) []string {
 	testPayload := detect.NewCanary()
 	probe := url.QueryEscape(testPayload)
 
@@ -254,7 +255,7 @@ func findReflectedParams(ctx context.Context, client *transport.Client, pageURL 
 	if existing := extractURLParams(pageURL); len(existing) > 0 {
 		for _, param := range existing {
 			testURL := setQueryParam(pageURL, param, probe)
-			resp, err := client.Do(ctx, &types.Request{Method: "GET", URL: testURL})
+			resp, err := client.Do(ctx, &types.Request{Method: "GET", URL: testURL, Headers: kb.WithAuth(nil)})
 			if err != nil {
 				continue
 			}
@@ -268,7 +269,7 @@ func findReflectedParams(ctx context.Context, client *transport.Client, pageURL 
 		commonParams := []string{"q", "s", "search", "query", "id", "page", "p", "name", "user", "message", "text", "comment", "content", "title", "url", "file", "path", "redirect"}
 		for _, param := range commonParams {
 			testURL := setQueryParam(pageURL, param, probe)
-			resp, err := client.Do(ctx, &types.Request{Method: "GET", URL: testURL})
+			resp, err := client.Do(ctx, &types.Request{Method: "GET", URL: testURL, Headers: kb.WithAuth(nil)})
 			if err != nil {
 				continue
 			}
