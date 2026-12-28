@@ -176,8 +176,12 @@ const (
 // capability to the origin that backs it, so a reader sees not just THAT an
 // action ran but on whose word (verified evidence vs remote-text hint).
 type Decision struct {
-	Action   string
-	Verdict  DecisionVerdict
+	Action  string
+	Verdict DecisionVerdict
+	// Score is the evidence-weighted ranking the planner assigned (0–1):
+	// the weakest origin among the action's satisfied requires. Recorded
+	// so a consumer can audit WHY this action went before another.
+	Score    float64
 	Missing  []string
 	Evidence map[string]string
 	At       time.Time

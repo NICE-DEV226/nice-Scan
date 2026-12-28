@@ -107,13 +107,52 @@ func requireVerdicts(meta ActionMetadata, states map[string]string) (missing []s
 	return missing, evidence
 }
 
+// originConfidence maps an evidence grade to [0,1] — the same ladder the
+// EGATS literature uses (speculative/plausible/confirmed/verified),
+// expressed in the origin vocabulary this engine already enforces.
+func originConfidence(origin string) float64 {
+	switch origin {
+	case OriginVerified:
+		return 1.0
+	case OriginObserved:
+		return 0.6
+	case OriginHint:
+		return 0.3
+	}
+	return 0.0
+}
+
+// actionScore ranks a runnable action by the weakest link of its
+// requirements: min(), never mean() — a hint in the middle of a require
+// chain caps the whole action's confidence. An action with no requires is
+// always runnable and scores 1.0; priority remains the tiebreaker, so
+// equal scores reproduce the historical phase order exactly.
+func actionScore(meta ActionMetadata, states map[string]string) float64 {
+	if len(meta.Requires) == 0 {
+		return 1.0
+	}
+	score := 1.0
+	for _, req := range meta.Requires {
+		if c := originConfidence(states[req]); c < score {
+			score = c
+		}
+	}
+	return score
+}
+
 func (p *Planner) NextAction(kb *Knowledge) Action {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	capMap, verifiedCapMap := p.capMaps(kb)
 	states := capStates(kb)
+	capMap, verifiedCapMap := mapsFromStates(states)
 
+	// Evidence-weighted selection: among runnable actions, dispatch the
+	// one whose requirements rest on the strongest proof. Ties keep the
+	// priority-sorted order (the slice is already sorted, strict > keeps
+	// the earliest).
+	var best Action
+	bestScore := -1.0
 	for _, a := range p.actions {
 		name := a.Metadata().Name
 		if p.done[name] {
@@ -128,24 +167,33 @@ func (p *Planner) NextAction(kb *Knowledge) Action {
 			continue
 		}
 
-		p.done[name] = true
-		_, evidence := requireVerdicts(a.Metadata(), states)
-		p.trace = append(p.trace, Decision{
-			Action:   name,
-			Verdict:  DecisionRan,
-			Evidence: evidence,
-			At:       time.Now(),
-		})
-		return a
+		if score := actionScore(a.Metadata(), states); score > bestScore {
+			bestScore = score
+			best = a
+		}
 	}
-	return nil
+	if best == nil {
+		return nil
+	}
+
+	meta := best.Metadata()
+	p.done[meta.Name] = true
+	_, evidence := requireVerdicts(meta, states)
+	p.trace = append(p.trace, Decision{
+		Action:   meta.Name,
+		Verdict:  DecisionRan,
+		Score:    bestScore,
+		Evidence: evidence,
+		At:       time.Now(),
+	})
+	return best
 }
 
 func (p *Planner) HasRemaining(kb *Knowledge) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	capMap, verifiedCapMap := p.capMaps(kb)
+	capMap, verifiedCapMap := mapsFromStates(capStates(kb))
 
 	for _, a := range p.actions {
 		name := a.Metadata().Name
@@ -179,7 +227,7 @@ func (p *Planner) PendingDestructive(kb *Knowledge) []string {
 		return nil
 	}
 
-	capMap, verifiedCapMap := p.capMaps(kb)
+	capMap, verifiedCapMap := mapsFromStates(capStates(kb))
 
 	var pending []string
 	for _, a := range p.actions {
@@ -230,6 +278,7 @@ func (p *Planner) Finish(kb *Knowledge) []Decision {
 		p.trace = append(p.trace, Decision{
 			Action:   meta.Name,
 			Verdict:  verdict,
+			Score:    actionScore(meta, states),
 			Missing:  missing,
 			Evidence: evidence,
 			At:       time.Now(),
@@ -241,10 +290,10 @@ func (p *Planner) Finish(kb *Knowledge) []Decision {
 	return out
 }
 
-func (p *Planner) capMaps(kb *Knowledge) (capMap, verifiedCapMap map[string]bool) {
-	capMap = make(map[string]bool)
-	verifiedCapMap = make(map[string]bool)
-	for name, origin := range capStates(kb) {
+func mapsFromStates(states map[string]string) (capMap, verifiedCapMap map[string]bool) {
+	capMap = make(map[string]bool, len(states))
+	verifiedCapMap = make(map[string]bool, len(states))
+	for name, origin := range states {
 		capMap[name] = true
 		if origin == OriginVerified {
 			verifiedCapMap[name] = true
