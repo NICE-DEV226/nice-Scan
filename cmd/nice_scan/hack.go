@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"github.com/NICE-DEV226/nice-Scan/internal/hacker"
+	"github.com/NICE-DEV226/nice-Scan/internal/hacker/agent"
 	"github.com/NICE-DEV226/nice-Scan/internal/output"
 	"github.com/NICE-DEV226/nice-Scan/internal/transport"
 	"github.com/NICE-DEV226/nice-Scan/internal/types"
@@ -17,7 +18,8 @@ import (
 )
 
 func hackCmd() *cobra.Command {
-	return &cobra.Command{
+	var agentFlag bool
+	cmd := &cobra.Command{
 		Use:   "hack [target]",
 		Short: "Autonomous hacker — Decision Engine chains attacks automatically",
 		Long: `
@@ -103,6 +105,22 @@ func hackCmd() *cobra.Command {
 				svc.Brain().SetOutput(io.Discard)
 			}
 
+			// Optional LLM planner backend: the model sees only the
+			// sanitized AgentView and may only NAME an action — Claim
+			// re-validates eligibility, so a bad answer degrades to the
+			// deterministic scorer, never to an out-of-plan dispatch.
+			agentCfg, err := agent.Resolve(agentFlag)
+			if err != nil {
+				return err
+			}
+			if agentCfg != nil {
+				svc.Brain().SetChooser(agent.NewPlanner(agentCfg).Choose)
+				if !jsonOutput {
+					fmt.Println(output.MutedStyle.Render(
+						fmt.Sprintf("  planner backend: %s/%s", agentCfg.Provider, agentCfg.Model)))
+				}
+			}
+
 			ctx, cancel := signalContext()
 			defer cancel()
 
@@ -133,6 +151,9 @@ func hackCmd() *cobra.Command {
 			return nil
 		},
 	}
+	cmd.Flags().BoolVar(&agentFlag, "agent", false,
+		"let an LLM backend pick the next action (NICE_SCAN_AGENT_PROVIDER/_MODEL, provider API key env)")
+	return cmd
 }
 
 // defaultHackActions is the registry every `hack` run loads. It is a
