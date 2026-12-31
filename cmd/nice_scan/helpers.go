@@ -119,3 +119,13 @@ func abs(x int) int {
 	}
 	return x
 }
+
+// totalSuffix renders PostgREST's Content-Range total as honest evidence
+// text: "(reports ~412 rows)" — the count the API itself claimed, never a
+// number we extrapolated.
+func totalSuffix(total string) string {
+	if total == "" {
+		return ""
+	}
+	return " (table reports ~" + total + " rows)"
+}

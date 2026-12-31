@@ -37,8 +37,11 @@ type Scanner struct {
 	// bundles during phase 1.5 — populated by discoverJSSurface, consumed
 	// by buildRequests, per target.
 	jsPaths map[string][]string
-	stats   ScanStats
-	mu      sync.Mutex
+	// supaRefs holds the Supabase backends the same bundles referenced —
+	// attack-surface evidence the post-scan pass turns into findings.
+	supaRefs map[string][]detect.SupabaseRef
+	stats    ScanStats
+	mu       sync.Mutex
 }
 
 type ScanStats struct {
@@ -83,11 +86,12 @@ type StackReport struct {
 
 func NewScanner(cfg *types.Config, client *transport.Client) *Scanner {
 	return &Scanner{
-		client:  client,
-		opts:    cfg,
-		canary:  detect.NewCanary(),
-		stacks:  map[string]fingerprint.Stack{},
-		jsPaths: map[string][]string{},
+		client:   client,
+		opts:     cfg,
+		canary:   detect.NewCanary(),
+		stacks:   map[string]fingerprint.Stack{},
+		jsPaths:  map[string][]string{},
+		supaRefs: map[string][]detect.SupabaseRef{},
 	}
 }
 
@@ -183,7 +187,43 @@ func (s *Scanner) Scan(ctx context.Context, targets []string) *ScanResult {
 	// commerce-shaped endpoints the scan already proved live.
 	s.runBusinessLogicProbes(ctx, result)
 
+	// JS-harvested backend surface: a Supabase project URL + anon key in
+	// the bundle is observed evidence, reported so the operator knows the
+	// exploit module has a backend to audit.
+	s.runSupabaseSurface(result)
+
 	return result
+}
+
+// runSupabaseSurface emits one info finding per Supabase project the
+// target's own JS referenced. It is deliberately NOT a vulnerability
+// claim: the anon key is public by design — the finding records WHERE the
+// real boundary (RLS) lives so `exploit --supabase` can be aimed at it.
+func (s *Scanner) runSupabaseSurface(result *ScanResult) {
+	s.mu.Lock()
+	refs := s.supaRefs
+	s.mu.Unlock()
+	for _, list := range refs {
+		for _, ref := range list {
+			result.Findings = append(result.Findings, types.Finding{
+				Type:     types.FindingTech,
+				Name:     "Supabase backend referenced by client bundle",
+				Severity: types.SeverityInfo,
+				Description: "The target's JavaScript references a Supabase project (" + ref.ProjectURL +
+					"). The anon key is public by design; authorization depends entirely on Row Level Security — audit it with `exploit --supabase`.",
+				Evidence:   "project URL and API surface literals extracted from same-origin JS bundles",
+				Confidence: 0.9,
+				Metadata: map[string]string{
+					"project_url": ref.ProjectURL,
+					"key_role":    ref.KeyRole,
+					"tables":      strings.Join(ref.Tables, ","),
+					"rpcs":        strings.Join(ref.RPCs, ","),
+					"functions":   strings.Join(ref.Functions, ","),
+				},
+			})
+			result.Stats.Findings++
+		}
+	}
 }
 
 // Baseline performs the single honest GET a target must be read through before

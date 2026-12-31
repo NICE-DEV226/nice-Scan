@@ -54,6 +54,27 @@ func (s *Scanner) discoverJSSurface(ctx context.Context, preamble []*types.Resul
 		}
 
 		var paths []string
+		var supa []detect.SupabaseRef
+		supaIdx := make(map[string]int)
+		mergeSupa := func(refs []detect.SupabaseRef) {
+			for _, r := range refs {
+				if i, ok := supaIdx[r.ProjectURL]; ok {
+					if supa[i].AnonKey == "" {
+						supa[i].AnonKey, supa[i].KeyRole = r.AnonKey, r.KeyRole
+					}
+					supa[i].Functions = unionJSStrings(supa[i].Functions, r.Functions)
+					supa[i].Tables = unionJSStrings(supa[i].Tables, r.Tables)
+					supa[i].RPCs = unionJSStrings(supa[i].RPCs, r.RPCs)
+					continue
+				}
+				supaIdx[r.ProjectURL] = len(supa)
+				supa = append(supa, r)
+			}
+		}
+		// Inline config in the HTML itself (window.__ENV__, boot scripts)
+		// counts as surface too — it costs one regex pass over a body we
+		// already hold.
+		mergeSupa(detect.ExtractSupabaseRefs(string(body)))
 		seenPath := make(map[string]bool)
 		fetched := 0
 		for _, m := range rxScriptSrc.FindAllStringSubmatch(string(body), -1) {
@@ -69,29 +90,36 @@ func (s *Scanner) discoverJSSurface(ctx context.Context, preamble []*types.Resul
 				continue
 			}
 			fetched++
-			assetPaths := s.fetchJSEndpoints(ctx, abs)
+			assetPaths, assetRefs := s.fetchJSEndpoints(ctx, abs)
 			for _, p := range assetPaths {
 				if !seenPath[p] {
 					seenPath[p] = true
 					paths = append(paths, p)
 				}
 			}
+			mergeSupa(assetRefs)
 		}
-		if len(paths) > 0 {
+		if len(paths) > 0 || len(supa) > 0 {
 			s.mu.Lock()
-			if s.jsPaths == nil {
-				s.jsPaths = map[string][]string{}
+			if len(paths) > 0 {
+				if s.jsPaths == nil {
+					s.jsPaths = map[string][]string{}
+				}
+				s.jsPaths[target] = paths
 			}
-			s.jsPaths[target] = paths
+			if len(supa) > 0 {
+				s.supaRefs[target] = supa
+			}
 			s.mu.Unlock()
 		}
 	}
 }
 
 // fetchJSEndpoints GETs one bundle and returns the absolute endpoint URLs
-// its literals resolve to. HTML-looking bodies are skipped — that is the
-// SPA soft-404 shell, not JavaScript.
-func (s *Scanner) fetchJSEndpoints(ctx context.Context, assetURL string) []string {
+// its literals resolve to, plus any Supabase backends the same text
+// referenced (project URL, anon key, table/RPC/function names). HTML-looking
+// bodies are skipped — that is the SPA soft-404 shell, not JavaScript.
+func (s *Scanner) fetchJSEndpoints(ctx context.Context, assetURL string) ([]string, []detect.SupabaseRef) {
 	cctx, cancel := context.WithTimeout(ctx, jsAssetTimeout)
 	defer cancel()
 	resp, err := s.client.Do(cctx, &types.Request{
@@ -101,20 +129,20 @@ func (s *Scanner) fetchJSEndpoints(ctx context.Context, assetURL string) []strin
 		Origin:  types.PathObserved,
 	})
 	if err != nil || resp == nil || resp.StatusCode != 200 || len(resp.Body) == 0 {
-		return nil
+		return nil, nil
 	}
 	body := resp.Body
 	if len(body) > jsMaxAssetBytes {
 		body = body[:jsMaxAssetBytes]
 	}
 	if looksLikeHTML(body) {
-		return nil
+		return nil, nil
 	}
 	text := string(body)
 
 	base, err := url.Parse(assetURL)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	var out []string
 	for _, lit := range detect.ExtractJSPaths(text) {
@@ -122,7 +150,24 @@ func (s *Scanner) fetchJSEndpoints(ctx context.Context, assetURL string) []strin
 			out = append(out, abs)
 		}
 	}
-	return out
+	return out, detect.ExtractSupabaseRefs(text)
+}
+
+// unionJSStrings merges b into a without duplicates (first-seen order kept).
+func unionJSStrings(a, b []string) []string {
+	for _, v := range b {
+		found := false
+		for _, x := range a {
+			if x == v {
+				found = true
+				break
+			}
+		}
+		if !found {
+			a = append(a, v)
+		}
+	}
+	return a
 }
 
 // jsSurfaceRequests turns the paths discoverJSSurface stored for target

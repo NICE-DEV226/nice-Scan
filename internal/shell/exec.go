@@ -13,6 +13,7 @@ import (
 	"github.com/NICE-DEV226/nice-Scan/internal/exploit"
 	"github.com/NICE-DEV226/nice-Scan/internal/fingerprint"
 	"github.com/NICE-DEV226/nice-Scan/internal/output"
+	"github.com/NICE-DEV226/nice-Scan/internal/transport"
 	"github.com/NICE-DEV226/nice-Scan/internal/types"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -122,9 +123,21 @@ func (m *Model) exec(cmd string, target string, o runOpts) tea.Cmd {
 			// The exploit service owns the boundary: scope and consent from
 			// the operator's config, a client of its own. A target the shell
 			// could not turn into a scope is refused before any module runs.
+			//
+			// Supabase discovery runs first: the project hosts the target's
+			// own JS names are its real backend and must join the scope
+			// before the scoped client exists. Discovery only GETs the
+			// target and same-origin bundles — read-only, no consent.
+			supaRefs := exploit.DiscoverSupabaseBackends(ctx, m.client, target)
+			scopeList := []string{scope}
+			for _, r := range supaRefs {
+				if h := transport.HostDomain(r.ProjectURL); h != "" {
+					scopeList = append(scopeList, h)
+				}
+			}
 			exp, err := exploit.NewService(exploit.ServiceOptions{
 				Config: m.cfg,
-				Scope:  []string{scope},
+				Scope:  scopeList,
 				Target: target,
 			})
 			if err != nil {
@@ -139,6 +152,92 @@ func (m *Model) exec(cmd string, target string, o runOpts) tea.Cmd {
 			var expLines []string
 			expLines = append(expLines, "")
 			reqs := 0
+
+			// Supabase backend audit: read-only PostgREST/GoTrue probes
+			// under the discovered anon key; the signup privesc replay
+			// creates accounts so it stays behind consent like the rest.
+			expLines = append(expLines, output.Section("Supabase Backend"))
+			if len(supaRefs) == 0 {
+				expLines = append(expLines, output.MutedStyle.Render(
+					"  — no Supabase project referenced by the target's pages or JS bundles",
+				))
+			}
+			for _, ref := range supaRefs {
+				keyState := "no key in bundle"
+				if ref.AnonKey != "" {
+					keyState = "anon key (" + ref.KeyRole + ")"
+				}
+				expLines = append(expLines, output.MutedStyle.Render(
+					fmt.Sprintf("  project %s — %s; surface: %d table(s), %d rpc(s), %d function(s)",
+						types.Sanitize(ref.ProjectURL), keyState, len(ref.Tables), len(ref.RPCs), len(ref.Functions)),
+				))
+				rep := exp.AuditSupabase(ctx, ref)
+				reqs += rep.Requests
+				if rep.SchemaExposed {
+					expLines = append(expLines, lipgloss.NewStyle().Foreground(clCoral).Padding(0, 6).Render(
+						fmt.Sprintf("  ✓ PostgREST schema document exposed — %d table(s) named by the API itself", len(rep.SchemaTables)),
+					))
+				}
+				exposed := 0
+				for _, hit := range rep.Tables {
+					switch {
+					case hit.Exposed:
+						exposed++
+						totalText := ""
+						if hit.Total != "" {
+							totalText = " (table reports ~" + hit.Total + " rows)"
+						}
+						expLines = append(expLines, lipgloss.NewStyle().Foreground(clCoral).Padding(0, 6).Render(
+							fmt.Sprintf("  ✓ %s → 200, %d row(s) visible to anonymous%s", types.Sanitize(hit.Table), hit.Rows, totalText),
+						))
+					case hit.Status == 200:
+						expLines = append(expLines, output.MutedStyle.Render(
+							fmt.Sprintf("  ○ %s → reachable, no rows returned", types.Sanitize(hit.Table)),
+						))
+					case hit.Status == 401 || hit.Status == 403:
+						// protected — the honest majority, keep quiet
+					default:
+						expLines = append(expLines, output.MutedStyle.Render(
+							fmt.Sprintf("  ○ %s → %s", types.Sanitize(hit.Table), types.Sanitize(hit.Note)),
+						))
+					}
+				}
+				if exposed == 0 && !rep.SchemaExposed {
+					expLines = append(expLines, output.MutedStyle.Render(
+						"  — anonymous reads refused or empty across probed tables: RLS held",
+					))
+				}
+				if m.cfg.Destructive {
+					results, serr := exp.SupabaseSignupProbe(ctx, ref)
+					if serr != nil {
+						expLines = append(expLines, output.WarnStyle.Render(
+							"  signup probe refused: "+serr.Error(),
+						))
+					}
+					for _, r := range results {
+						cl := clMuted
+						status := "○"
+						if r.Privileged {
+							cl = clCoral
+							status = "✓"
+						} else if r.Session {
+							status = "!"
+						}
+						clean := ""
+						if r.Session && !r.Cleaned {
+							clean = " (probe account NOT self-deleted — residue)"
+						}
+						expLines = append(expLines, lipgloss.NewStyle().Foreground(cl).Padding(0, 6).Render(
+							fmt.Sprintf("  %s signup role=%s → %d (%s)%s", status, types.Sanitize(r.Role), r.Status, truncate(r.Evidence, 70), clean),
+						))
+					}
+				} else {
+					expLines = append(expLines, output.MutedStyle.Render(
+						"  signup privilege probe withheld — creates accounts; type \"consent on\" to grant it",
+					))
+				}
+			}
+			expLines = append(expLines, "")
 
 			// Login: --creds is one explicit operator-owned attempt; otherwise
 			// the 40-pair spray. Both POST to the target, so they need

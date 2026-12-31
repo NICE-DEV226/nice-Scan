@@ -214,7 +214,7 @@ nice_scan hack example.com --timeout 30s -R report.html --destructive
 | `hack <target>` | Autonomous bounded chain — recon, fingerprint, validation, forward-chaining on verified capabilities, OOB blind detection. `--destructive` unlocks state-changing actions | `nice_scan hack https://app.example.com -R report.html` |
 | `scan <target>` | Standard scan — fingerprint, headers, TLS, exposures, JS-bundle surface discovery, OpenAPI-guided probes, two-session BOLA | `nice_scan scan https://app.example.com --openapi spec.yaml --sarif out.sarif` |
 | `audit <target>` | Everything `scan` does plus verbose module detail and a written HTML report | `nice_scan audit https://app.example.com` |
-| `exploit <target>` | Individual modules — `--login` (differential credential verdicts), `--idor`, `--privesc`, `--register`, `--reset`, `--session`, `--token`. State-changing modules refuse without `--destructive` | `nice_scan exploit https://app.example.com --login --destructive` |
+| `exploit <target>` | Individual modules — `--login` (differential credential verdicts), `--idor`, `--privesc`, `--register`, `--reset`, `--session`, `--token`, `--supabase`. State-changing modules refuse without `--destructive` | `nice_scan exploit https://app.example.com --login --destructive` |
 | `tech <target>` | Technology fingerprinting only (165 signatures) | `nice_scan tech https://app.example.com` |
 | `tls <target>` | TLS analysis — negotiated version, certificate SANs/issuer | `nice_scan tls app.example.com` |
 | `subdomains <domain>` | Passive enumeration via crt.sh, Wayback, GitHub dorks — zero requests to the target | `nice_scan subdomains example.com` |
@@ -337,6 +337,7 @@ zero bytes.
 | `--login` | Credential spray against login forms, verdict differential vs. a junk baseline | **yes** |
 | `--role` | Role/privilege escalation via parameters and headers (tampered requests) | **yes** |
 | `--register` | Account registration testing (creates state) | **yes** |
+| `--supabase` | Supabase backend audit: discovers the project URL + anon key + table/RPC/function names in the target's JS, then probes PostgREST's schema document and anonymous table reads (a 200 carrying rows is the RLS failure itself). The privileged-signup mass-assignment replay creates probe accounts and self-deletes them | audit: no · signup probe: **yes** |
 | `--all` | Run every module; the destructive ones still require `--destructive` | mixed |
 
 \* An operator-supplied credential is not sprayed at the target beyond the single
