@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -404,6 +405,11 @@ func (m *Model) exec(cmd string, target string, o runOpts) tea.Cmd {
 			tokens, discoveredCookies := exp.DiscoverTokens(ctx, target)
 			if o.cookie != "" {
 				discoveredCookies = append(discoveredCookies, o.cookie)
+			}
+			// Same as the CLI: a session harvested by login/register in
+			// this run is the best reuse candidate and must be replayed.
+			if harvested, _ := exp.AuthCookie(); harvested != "" && !slices.Contains(discoveredCookies, harvested) {
+				discoveredCookies = append(discoveredCookies, harvested)
 			}
 			reuseShown := 0
 			reuseHits := 0
