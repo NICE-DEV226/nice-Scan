@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"net/url"
-	"regexp"
 	"strings"
 	"time"
 
@@ -28,8 +27,6 @@ const (
 	jsAssetTimeout  = 10 * time.Second
 	jsMaxAssetBytes = 2 << 20 // 2 MiB — larger bundles are truncated anyway
 )
-
-var rxScriptSrc = regexp.MustCompile(`(?i)<script[^>]+src=["']([^"']+)["']`)
 
 // discoverJSSurface reads each preamble homepage response for script tags,
 // fetches the same-origin .js assets, and stores the extracted endpoint
@@ -77,11 +74,10 @@ func (s *Scanner) discoverJSSurface(ctx context.Context, preamble []*types.Resul
 		mergeSupa(detect.ExtractSupabaseRefs(string(body)))
 		seenPath := make(map[string]bool)
 		fetched := 0
-		for _, m := range rxScriptSrc.FindAllStringSubmatch(string(body), -1) {
+		for _, src := range detect.ExtractScriptSources(string(body)) {
 			if fetched >= jsMaxAssets {
 				break
 			}
-			src := strings.TrimSpace(m[1])
 			if !strings.Contains(strings.ToLower(src), ".js") {
 				continue
 			}

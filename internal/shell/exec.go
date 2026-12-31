@@ -402,7 +402,7 @@ func (m *Model) exec(cmd string, target string, o runOpts) tea.Cmd {
 			// cookies, replay them on protected endpoints. An empty harvest is
 			// an honest skip — no placeholder is ever probed.
 			expLines = append(expLines, output.Section("Token / Session Reuse"))
-			tokens, discoveredCookies := exp.DiscoverTokens(ctx, target)
+			tokens, discoveredCookies, jsPaths := exp.DiscoverTokens(ctx, target)
 			if o.cookie != "" {
 				discoveredCookies = append(discoveredCookies, o.cookie)
 			}
@@ -413,7 +413,7 @@ func (m *Model) exec(cmd string, target string, o runOpts) tea.Cmd {
 			}
 			reuseShown := 0
 			reuseHits := 0
-			for _, r := range exp.TryTokenReuse(ctx, tokens, target) {
+			for _, r := range exp.TryTokenReuse(ctx, tokens, target, jsPaths...) {
 				if reuseShown >= 4 {
 					break
 				}
@@ -423,7 +423,7 @@ func (m *Model) exec(cmd string, target string, o runOpts) tea.Cmd {
 				reuseShown++
 				expLines = append(expLines, renderReuseRow(r))
 			}
-			for _, r := range exp.TrySessionReuse(ctx, discoveredCookies, target) {
+			for _, r := range exp.TrySessionReuse(ctx, discoveredCookies, target, jsPaths...) {
 				if reuseShown >= 4 {
 					break
 				}

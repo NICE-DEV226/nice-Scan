@@ -33,6 +33,21 @@ var (
 	rxJSAsset = regexp.MustCompile(`(?i)\.(js|css|map|png|jpe?g|svg|woff2?|ttf|ico|webp|json|xml|txt|pdf)(\?|$)`)
 )
 
+// ExtractScriptSources returns the src values of every <script src=…> tag
+// in an HTML body, in order. One grammar for every caller: the engine's
+// bundle fetcher and the exploit token harvester must see the same assets.
+func ExtractScriptSources(html string) []string {
+	var out []string
+	for _, m := range rxScriptSrc.FindAllStringSubmatch(html, -1) {
+		if src := strings.TrimSpace(m[1]); src != "" {
+			out = append(out, src)
+		}
+	}
+	return out
+}
+
+var rxScriptSrc = regexp.MustCompile(`(?i)<script[^>]+src=["']([^"']+)["']`)
+
 // ExtractJSPaths returns deduplicated root-relative path literals found
 // in a JavaScript body, in order of appearance, capped at JSPathMax.
 // Callers resolve them against their own target/origin — this function
