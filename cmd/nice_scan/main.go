@@ -177,6 +177,7 @@ func main() {
 	root.AddCommand(techCmd())
 	root.AddCommand(tlsCmd())
 	root.AddCommand(subdomainsCmd())
+	root.AddCommand(accessCmd())
 	root.AddCommand(exploitCmd())
 	root.AddCommand(hackCmd())
 	root.AddCommand(shellCmd())
