@@ -157,10 +157,7 @@ func TestFuzzQueuesScriptsFromDiscoveredHTML(t *testing.T) {
 	kb := NewKnowledge(srv.URL)
 	(&FuzzAction{}).Execute(context.Background(), srv.URL, kb, client)
 
-	var scripts []string
-	for _, s := range kb.GetJSScripts() {
-		scripts = append(scripts, s)
-	}
+	scripts := kb.GetJSScripts()
 	want := srv.URL + "/_next/static/chunks/app/admin/page-abc.js"
 	found := false
 	for _, s := range scripts {

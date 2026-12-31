@@ -158,7 +158,7 @@ func TestParseChoiceRejectsGarbage(t *testing.T) {
 func ExamplePlanner_Choose() {
 	// A runnable-only contract: the mock answers with the contract JSON.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"choices":[{"message":{"content":"{\"action\":\"Recon\"}"}}]}`)
+		_, _ = fmt.Fprint(w, `{"choices":[{"message":{"content":"{\"action\":\"Recon\"}"}}]}`)
 	}))
 	defer srv.Close()
 	p := NewPlanner(&Config{Provider: "openai", BaseURL: srv.URL, Model: "m"})

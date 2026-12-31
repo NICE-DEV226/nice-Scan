@@ -24,25 +24,25 @@ func bizFixture(t *testing.T, hits map[string]int) *httptest.Server {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		hits[r.URL.Path]++
 		w.Header().Set("Content-Type", "application/json")
-		switch {
-		case r.URL.Path == "/api/cart":
+		switch r.URL.Path {
+		case "/api/cart":
 			qty := r.URL.Query().Get("qty")
 			_, _ = fmt.Fprintf(w, `{"qty":%s,"item":"widget","total":10}`, qty)
-		case r.URL.Path == "/api/order":
+		case "/api/order":
 			price := r.URL.Query().Get("price")
 			if strings.HasPrefix(price, "-") {
 				w.WriteHeader(http.StatusInternalServerError)
 				return
 			}
 			_, _ = fmt.Fprintf(w, `{"price":%s,"status":"ok"}`, price)
-		case r.URL.Path == "/api/basket":
+		case "/api/basket":
 			count := r.URL.Query().Get("count")
 			if count == "-1" || count == "0" {
 				w.WriteHeader(http.StatusBadRequest)
 				return
 			}
 			_, _ = fmt.Fprintf(w, `{"count":%s,"status":"ok"}`, count)
-		case r.URL.Path == "/about":
+		case "/about":
 			_, _ = w.Write([]byte(`{"qty":1}`))
 		default:
 			w.WriteHeader(http.StatusNotFound)
@@ -60,7 +60,7 @@ func bizScanner(t *testing.T, base string) *Scanner {
 	return NewScanner(cfg, client)
 }
 
-func bizResult(base string, urls ...string) *ScanResult {
+func bizResult(urls ...string) *ScanResult {
 	res := &ScanResult{}
 	for _, u := range urls {
 		res.Results = append(res.Results, &types.Result{
@@ -77,7 +77,7 @@ func TestBusinessLogicFindsAcceptedBoundaryValue(t *testing.T) {
 	defer srv.Close()
 
 	scanner := bizScanner(t, srv.URL)
-	result := bizResult(srv.URL, srv.URL+"/api/cart?qty=1&item=widget")
+	result := bizResult(srv.URL + "/api/cart?qty=1&item=widget")
 	scanner.runBusinessLogicProbes(context.Background(), result)
 
 	var accepted *types.Finding
@@ -106,7 +106,7 @@ func TestBusinessLogicFindsUnhandledBoundaryError(t *testing.T) {
 	defer srv.Close()
 
 	scanner := bizScanner(t, srv.URL)
-	result := bizResult(srv.URL, srv.URL+"/api/order?price=9")
+	result := bizResult(srv.URL + "/api/order?price=9")
 	scanner.runBusinessLogicProbes(context.Background(), result)
 
 	var serverErr *types.Finding
@@ -133,7 +133,7 @@ func TestBusinessLogicStaysSilentOnRefusalAndNonBusiness(t *testing.T) {
 	defer srv.Close()
 
 	scanner := bizScanner(t, srv.URL)
-	result := bizResult(srv.URL,
+	result := bizResult(
 		srv.URL+"/api/basket?count=2", // refuses boundary values → no finding
 		srv.URL+"/about?qty=1",        // non-business path → never probed
 	)

@@ -32,7 +32,7 @@ func TestSSEStreamsAndReplays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	sc := bufio.NewScanner(resp.Body)
 	var got []hacker.Event
@@ -77,7 +77,7 @@ func TestAPIReportLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusAccepted {
 		t.Fatalf("pre-finish report status = %d, want 202", resp.StatusCode)
 	}
@@ -87,7 +87,7 @@ func TestAPIReportLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("post-finish report status = %d", resp.StatusCode)
 	}
@@ -113,7 +113,7 @@ func TestDashboardServed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("dashboard status = %d", resp.StatusCode)
 	}

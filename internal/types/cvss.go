@@ -145,9 +145,10 @@ func cvssVector(v string) (cvssMetrics, bool) {
 			case "C":
 				m.scopeChanged = true
 				// Scope change re-weights PR (spec: PR:L→0.68, PR:H→0.50).
-				if m.pr == prLowU {
+				switch m.pr {
+				case prLowU:
 					m.pr = prLowC
-				} else if m.pr == prHighU {
+				case prHighU:
 					m.pr = prHighC
 				}
 			default:

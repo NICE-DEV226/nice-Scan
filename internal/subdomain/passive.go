@@ -22,25 +22,25 @@ import (
 // DNS. Different recall, same verdict rule.
 
 // passiveGet performs the bounded GET every passive source shares.
-func passiveGet(ctx context.Context, client *http.Client, url string) ([]byte, int, error) {
+func passiveGet(ctx context.Context, client *http.Client, url string) ([]byte, error) {
 	if client == nil {
 		client = &http.Client{Timeout: 15 * time.Second}
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	req.Header.Set("User-Agent", "nice-Scan subdomain-recon")
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return nil, resp.StatusCode, fmt.Errorf("passive source returned status %d", resp.StatusCode)
+		return nil, fmt.Errorf("passive source returned status %d", resp.StatusCode)
 	}
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, ctMaxBody))
-	return body, resp.StatusCode, nil
+	return body, nil
 }
 
 // namesFromJSONStrings extracts hostnames from a flat JSON string array.
@@ -65,7 +65,7 @@ func namesFromJSONStrings(body []byte) []string {
 type HackertargetSource struct{ Client *http.Client }
 
 func (s *HackertargetSource) Hosts(ctx context.Context, domain string) ([]string, error) {
-	body, _, err := passiveGet(ctx, s.Client,
+	body, err := passiveGet(ctx, s.Client,
 		"https://api.hackertarget.com/hostsearch/?q="+domain)
 	if err != nil {
 		return nil, err
@@ -86,7 +86,7 @@ func (s *HackertargetSource) Hosts(ctx context.Context, domain string) ([]string
 type AlienVaultSource struct{ Client *http.Client }
 
 func (s *AlienVaultSource) Hosts(ctx context.Context, domain string) ([]string, error) {
-	body, _, err := passiveGet(ctx, s.Client,
+	body, err := passiveGet(ctx, s.Client,
 		"https://otx.alienvault.com/api/v1/indicators/domain/"+domain+"/passive_dns")
 	if err != nil {
 		return nil, err
@@ -114,7 +114,7 @@ func (s *AlienVaultSource) Hosts(ctx context.Context, domain string) ([]string, 
 type URLScanSource struct{ Client *http.Client }
 
 func (s *URLScanSource) Hosts(ctx context.Context, domain string) ([]string, error) {
-	body, _, err := passiveGet(ctx, s.Client,
+	body, err := passiveGet(ctx, s.Client,
 		"https://urlscan.io/api/v1/search/?q=domain:"+domain+"&size=1000")
 	if err != nil {
 		return nil, err
@@ -149,7 +149,7 @@ func (s *URLScanSource) Hosts(ctx context.Context, domain string) ([]string, err
 type AnubisSource struct{ Client *http.Client }
 
 func (s *AnubisSource) Hosts(ctx context.Context, domain string) ([]string, error) {
-	body, _, err := passiveGet(ctx, s.Client,
+	body, err := passiveGet(ctx, s.Client,
 		"https://jonlu.ca/anubis/subdomains/"+domain)
 	if err != nil {
 		return nil, err
